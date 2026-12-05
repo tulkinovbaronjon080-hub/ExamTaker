@@ -57,6 +57,26 @@ in that language. Texts live in `src/i18n/en.ts` (the source), `uz.ts` and
 `ru.ts`; TypeScript and `tests/i18n.test.ts` check that every key and
 `{placeholder}` is present in all three.
 
+## Deploy to Vercel
+
+The app runs on Vercel with a hosted database and file storage:
+
+1. Import the GitHub repository in Vercel (**Add New → Project**).
+2. In the project's **Storage** tab, add **Turso** (database) and **Blob** (audio,
+   images and recordings) and connect both to the project. They set
+   `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` and `BLOB_READ_WRITE_TOKEN`.
+3. Under **Settings → Environment Variables** add `AUTH_SECRET` (64 random
+   characters) and `SEED_ADMIN_PASSWORD` (the first admin's password, 8+ characters;
+   optionally `SEED_TEACHER_PASSWORD` too).
+4. Deploy. Each build runs `npm run vercel-build`: it applies the SQL migrations in
+   `drizzle/`, creates the admin account (`admin@ielts.local`) and builds the app.
+
+Notes: demo accounts with public passwords are never created on a hosted
+database. On Vercel a file sent for import may be at most 4.5 MB (audio and
+images are uploaded straight to Blob, up to 100 MB). After changing
+`src/db/schema.ts`, run `npx drizzle-kit generate` and commit the new migration.
+`npm run backup` is for the local SQLite setup; Turso keeps its own backups.
+
 ## How it works
 
 - **Exam flow:** sections run Listening → Reading → Writing. Each starts with an
