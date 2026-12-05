@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { UserMenu, UserMenuSkeleton } from "@/components/UserMenu";
-import { AdminNav, NavLinks } from "./AdminNav";
+import { getMessages } from "@/i18n/server";
+import { AdminNav, NavSkeleton } from "./AdminNav";
 
 export default function AdminLayout({ children }: LayoutProps<"/admin">) {
   return (
@@ -11,12 +12,14 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
           <span className="grid size-9 place-items-center rounded-xl bg-white text-xs font-black text-slate-950">IE</span>
           <span className="leading-tight">
             <span className="block text-sm font-semibold text-white">IELTS Exam Centre</span>
-            <span className="block text-xs text-slate-500">Staff panel</span>
+            <Suspense fallback={<span className="block h-4" />}>
+              <StaffPanelLabel />
+            </Suspense>
           </span>
         </Link>
         <div className="mt-4 lg:mt-0">
-          <Suspense fallback={<NavLinks pathname={null} />}>
-            <AdminNav />
+          <Suspense fallback={<NavSkeleton />}>
+            <StaffNav />
           </Suspense>
         </div>
       </aside>
@@ -30,4 +33,14 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
       </div>
     </div>
   );
+}
+
+async function StaffNav() {
+  const m = await getMessages();
+  return <AdminNav labels={m.nav} />;
+}
+
+async function StaffPanelLabel() {
+  const m = await getMessages();
+  return <span className="block text-xs text-slate-500">{m.common.staffPanel}</span>;
 }

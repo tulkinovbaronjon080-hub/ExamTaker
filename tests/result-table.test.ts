@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+import type { Attempt } from "@/db/schema";
+import {
+  dayValue,
+  filtersToQuery,
+  parseDay,
+  parseResultFilters,
+  resultTable,
+  type ResultRow,
+  sheetName,
+} from "@/lib/result-table";
+import { SAMPLE_GENERAL, SAMPLE_TEST } from "@/lib/sample-test";
+import { testContentSchema } from "@/lib/test-schema";
+
+const attempt = (over: Partial<Attempt> = {}): Attempt => ({
+  id: 1,
+  testId: 1,
+  userId: 1,
+  status: "graded",
+  currentSection: null,
+  sectionStartedAt: null,
+  answers: {},
+  listeningRaw: 8,
+  listeningTotal: 10,
+  listeningBand: 7,
+  readingRaw: 6,
+  readingTotal: 10,
+  readingBand: 6,
+  writingBand: 6.5,
+  speakingBand: null,
+  overallBand: 6.5,
+  feedback: {},
+  startedAt: new Date(2026, 11, 5, 9, 0),
+  submittedAt: new Date(2026, 11, 5, 10, 30),
+  gradedBy: null,
+  gradedAt: null,
+  ...over,
+});
+const row = (a: Attempt): ResultRow => ({ attempt: a, studentName: "Ali Valiyev", studentEmail: "ali@example.com" });
+
+describe("filters", () => {
+  it("parses valid values and ignores the rest", () => {
+    const f = parseResultFilters({ status: "graded", test: "3", from: "2026-12-01", to: "2026-12-31" });
+    expect(f.status).toBe("graded");
+    expect(f.testId).toBe(3);
+    expect(f.from).toEqual(new Date(2026, 11, 1));
+    // "to" includes the whole last day.
+    expect(f.to?.getDate()).toBe(31);
+    expect(f.to?.getHours()).toBe(23);
+
+    expect(parseResultFilters({ status: "hacked", test: "-1", from: "yesterday" })).toEqual({
+      status: null,
+      testId: null,
+      from: null,
+      to: null,
+    });
+  });
+
+  it("rejects impossible dates", () => {
+    expect(parseDay("2026-02-30")).toBeNull();
+    expect(parseDay("2026-2-3")).toBeNull();
+  });
+
+  it("writes filters back as a query string", () => {
+    const f = parseResultFilters({ test: "3", from: "2026-12-01", to: "2026-12-31" });
+    expect(filtersToQuery(f)).toBe("?test=3&from=2026-12-01&to=2026-12-31");
+    expect(filtersToQuery(f, { status: "submitted", testId: null })).toBe("?status=submitted&from=2026-12-01&to=2026-12-31");
+    expect(filtersToQuery(parseResultFilters({}))).toBe("");
+    expect(dayValue(null)).toBe("");
+  });
+});
+
+describe("resultTable", () => {
+  it("IELTS: correct answers and bands for the test's skills only", () => {
+    const lrw = testContentSchema.parse({ ...SAMPLE_TEST, speaking: undefined });
+    const t = resultTable(lrw, [row(attempt())]);
+    expect(t.columns.map((c) => c.header)).toEqual([
+      "Student",
+      "Email",
+      "Started",
+      "Submitted",
+      "Status",
+      "Listening correct",
+      "Listening band",
+      "Reading correct",
+      "Reading band",
+      "Writing band",
+      "Overall band",
+    ]);
+    expect(t.rows[0].slice(4)).toEqual(["Graded", 8, 7, 6, 6, 6.5, 6.5]);
+  });
+
+  it("General English: points per section, total and percent", () => {
+    const general = testContentSchema.parse(SAMPLE_GENERAL);
+    const points = { listening: 18, reading: 15, grammar: 12.5, vocabulary: 20, writing: 17 };
+    const t = resultTable(general, [
+      row(attempt({ feedback: { points } })),
+      row(attempt({ status: "submitted", feedback: { points: { listening: 10 } } })),
+    ]);
+    expect(t.columns.slice(5).map((c) => c.header)).toEqual([
+      "Listening (/20)",
+      "Reading (/20)",
+      "Grammar (/20)",
+      "Vocabulary (/20)",
+      "Writing (/20)",
+      "Total (/100)",
+      "%",
+    ]);
+    expect(t.rows[0].slice(5)).toEqual([18, 15, 12.5, 20, 17, 82.5, 82.5]);
+    // Not marked yet: no total.
+    expect(t.rows[1].slice(4)).toEqual(["Awaiting grading", 10, null, null, null, null, null, null]);
+  });
+});
+
+describe("sheetName", () => {
+  it("removes characters Excel does not allow and keeps names unique", () => {
+    const taken = new Set<string>();
+    expect(sheetName("Midterm: Group [A]/B?", taken)).toBe("Midterm Group A B");
+    expect(sheetName("A very long test title that goes on and on", taken)).toHaveLength(31);
+    expect(sheetName("midterm group a b", taken)).toBe("midterm group a b (2)");
+    expect(sheetName("   ", taken)).toBe("Results");
+  });
+});

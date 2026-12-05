@@ -7,6 +7,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
 import { attempts, type CriteriaScores, ROLES, tests, users } from "@/db/schema";
+import { fmt, type Messages } from "@/i18n";
+import { getMessages } from "@/i18n/server";
 import { loadAttemptWithTest } from "@/lib/attempts";
 import { requireUser } from "@/lib/auth";
 import { removeRecordings } from "@/lib/recordings";
@@ -85,11 +87,12 @@ const wholeBand = z.coerce.number().int().min(0).max(9);
 export type GradeState = { ok?: boolean; error?: string };
 
 export async function gradeAttempt(_prev: GradeState, formData: FormData): Promise<GradeState> {
-  const teacher = await staff();
+  const [teacher, m] = await Promise.all([staff(), getMessages()]);
+  const t = m.grade;
   const row = await loadAttemptWithTest(Number(formData.get("attemptId")));
-  if (!row) return { error: "Submission not found." };
+  if (!row) return { error: t.errNotFound };
   const { attempt, test } = row;
-  if (attempt.status === "in_progress") return { error: "This test is still in progress." };
+  if (attempt.status === "in_progress") return { error: t.errInProgress };
 
   // General English: writing is marked out of points with the test's criteria.
   if (isGeneral(test.content) && test.content.writing) {
@@ -99,7 +102,7 @@ export async function gradeAttempt(_prev: GradeState, formData: FormData): Promi
       const raw = formData.get(`wr_${i}`);
       const v = z.coerce.number().min(0).max(c.max).safeParse(raw);
       if (raw == null || raw === "" || !v.success || (v.data * 2) % 1 !== 0) {
-        return { error: `Give "${c.name}" a mark from 0 to ${c.max}.` };
+        return { error: fmt(t.errRubric, { name: c.name, max: c.max }) };
       }
       scores.push(v.data);
     }
@@ -140,21 +143,21 @@ export async function gradeAttempt(_prev: GradeState, formData: FormData): Promi
     task1 = readTask("t1");
     task2 = readTask("t2");
   } catch {
-    return { error: "Each writing criterion needs a whole band from 0 to 9." };
+    return { error: t.errWholeBand };
   }
 
   const tasks = test.content.writing?.tasks.length ?? 0;
   if ((tasks >= 1 && !task1) || (tasks >= 2 && !task2)) {
-    return { error: "Please score all four criteria for every writing task." };
+    return { error: t.errAllCriteria };
   }
 
   // Speaking is only graded when the test includes a Speaking section (recorded on the computer).
   const hasSpeaking = Boolean(test.content.speaking);
   const speakingRaw = hasSpeaking ? String(formData.get("speaking") ?? "").trim() : "";
-  if (hasSpeaking && speakingRaw === "") return { error: "Please give a Speaking band." };
+  if (hasSpeaking && speakingRaw === "") return { error: t.errSpeakingMissing };
   const speaking = speakingRaw === "" ? null : band.safeParse(speakingRaw);
   if (speaking && (!speaking.success || (speaking.data * 2) % 1 !== 0)) {
-    return { error: "Speaking band must be between 0 and 9 in steps of 0.5." };
+    return { error: t.errSpeakingRange };
   }
 
   const wBand = writingBand(task1, task2);
@@ -198,26 +201,40 @@ export async function deleteAttempt(attemptId: number) {
 /* Users                                                                */
 /* ------------------------------------------------------------------ */
 
-const newUserSchema = z.object({
-  name: z.string().trim().min(2, "Name is too short."),
-  email: z.string().trim().toLowerCase().email("Enter a valid email."),
-  password: z.string().min(6, "Password must be at least 6 characters."),
-  role: z.enum(ROLES),
-});
+/** New-account checks, with errors in the interface language. */
+const newUserSchema = (t: Messages["users"]) =>
+  z.object({
+    name: z.string().trim().min(2, t.errName),
+    email: z.string().trim().toLowerCase().email(t.errEmail),
+    password: z.string().min(6, t.errPassword),
+    role: z.enum(ROLES),
+  });
 
 export type UserFormState = { ok?: boolean; error?: string };
 
 export async function createUser(_prev: UserFormState, formData: FormData): Promise<UserFormState> {
-  const me = await staff();
-  const parsed = newUserSchema.safeParse(Object.fromEntries(formData));
+  const [me, m] = await Promise.all([staff(), getMessages()]);
+  const t = m.users;
+  const parsed = newUserSchema(t).safeParse({
+    name: formData.get("name"),
+    email: formData.get("email"),
+    password: formData.get("password"),
+    role: formData.get("role"),
+  });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { name, email, password, role } = parsed.data;
-  if (me.role !== "admin" && role !== "student") return { error: "Teachers can only create student accounts." };
+  if (me.role !== "admin" && role !== "student") return { error: t.errTeacherOnlyStudents };
 
   const [exists] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
-  if (exists) return { error: "An account with this email already exists." };
+  if (exists) return { error: t.errExists };
 
-  await db.insert(users).values({ name, email, role, passwordHash: await bcrypt.hash(password, 10) });
+  await db.insert(users).values({
+    name,
+    email,
+    role,
+    passwordHash: await bcrypt.hash(password, 10),
+    mustChangePassword: formData.get("mustChange") === "on",
+  });
   refresh();
   return { ok: true };
 }
@@ -242,10 +259,14 @@ export async function deleteUser(userId: number) {
 }
 
 export async function resetPassword(_prev: UserFormState, formData: FormData): Promise<UserFormState> {
-  const target = await manageableUser(Number(formData.get("userId")));
-  if (!target) return { error: "You can't change this account." };
+  const [target, m] = await Promise.all([manageableUser(Number(formData.get("userId"))), getMessages()]);
+  if (!target) return { error: m.users.errCantChange };
   const password = String(formData.get("password") ?? "");
-  if (password.length < 6) return { error: "Password must be at least 6 characters." };
-  await db.update(users).set({ passwordHash: await bcrypt.hash(password, 10) }).where(eq(users.id, target.id));
+  if (password.length < 6) return { error: m.users.errPassword };
+  // The user knows only the password the staff member gave them: they choose their own at next sign-in.
+  await db
+    .update(users)
+    .set({ passwordHash: await bcrypt.hash(password, 10), mustChangePassword: true })
+    .where(eq(users.id, target.id));
   return { ok: true };
 }

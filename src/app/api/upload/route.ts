@@ -1,13 +1,15 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { getCurrentUser } from "@/lib/auth";
-import { MAX_UPLOAD_BYTES, MEDIA_TYPES, UPLOAD_DIR } from "@/lib/media";
+import { extensionOf, MAX_UPLOAD_BYTES, MEDIA_TYPES, mediaFileName } from "@/lib/media";
+import { saveFile } from "@/lib/storage";
 
-/** Staff upload test audio/images. Files are served back by /api/media/[file]. */
+/**
+ * Staff upload test audio/images through the server. Files are served back by /api/media/[file].
+ * (On Vercel the editor uploads straight to Blob storage instead — see ./blob/route.ts.)
+ */
 export async function POST(request: Request) {
   const user = await getCurrentUser();
-  if (!user || user.role === "student") {
+  if (!user || user.role === "student" || user.mustChangePassword) {
     return Response.json({ error: "Only staff can upload files." }, { status: 403 });
   }
 
@@ -16,20 +18,10 @@ export async function POST(request: Request) {
   if (!(file instanceof File)) return Response.json({ error: "No file received." }, { status: 400 });
   if (file.size > MAX_UPLOAD_BYTES) return Response.json({ error: "File is larger than 100 MB." }, { status: 413 });
 
-  const ext = path.extname(file.name).slice(1).toLowerCase();
+  const ext = extensionOf(file.name);
   if (!MEDIA_TYPES[ext]) return Response.json({ error: `.${ext || "?"} files are not allowed.` }, { status: 415 });
 
-  const base =
-    path
-      .basename(file.name, path.extname(file.name))
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 60) || "file";
-  const name = `${randomBytes(6).toString("hex")}-${base}.${ext}`;
-
-  await mkdir(UPLOAD_DIR, { recursive: true });
-  await writeFile(path.join(UPLOAD_DIR, name), Buffer.from(await file.arrayBuffer()));
-
+  const name = mediaFileName(file.name, randomBytes(6).toString("hex"));
+  await saveFile("uploads", name, Buffer.from(await file.arrayBuffer()), MEDIA_TYPES[ext]);
   return Response.json({ url: `/api/media/${name}` });
 }

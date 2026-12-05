@@ -1,7 +1,6 @@
-import path from "node:path";
 import { getCurrentUser } from "@/lib/auth";
-import { MEDIA_TYPES, SAFE_NAME, UPLOAD_DIR } from "@/lib/media";
-import { serveFile } from "@/lib/serve-file";
+import { MEDIA_TYPES, SAFE_NAME } from "@/lib/media";
+import { fileResponse } from "@/lib/storage";
 
 /**
  * Serves uploaded media to signed-in users, with HTTP Range support
@@ -19,5 +18,5 @@ export async function GET(request: Request, { params }: RouteContext<"/api/media
   // SVGs can carry scripts: never let them run in our origin.
   if (type === "image/svg+xml") headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'";
 
-  return serveFile(request, path.join(UPLOAD_DIR, file), headers);
+  return fileResponse(request, "uploads", file, headers);
 }

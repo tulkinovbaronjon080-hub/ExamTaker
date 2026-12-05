@@ -6,6 +6,7 @@ import { countWords } from "@/lib/scoring";
 import { ListeningPlayer } from "./ListeningPlayer";
 import { QuestionGroups } from "./QuestionGroups";
 import { ReadingPassage } from "./ReadingPassage";
+import { MicCheck } from "./MicCheck";
 import { SpeakingQuestion } from "./SpeakingQuestion";
 import { type ExamPart, type ExamProps, PREFIX } from "./types";
 
@@ -606,6 +607,7 @@ function IntroScreen({
   section,
   durationMinutes,
   format,
+  help,
   listening,
   questions,
   reading,
@@ -690,6 +692,14 @@ function IntroScreen({
             <li key={t}>{t}</li>
           ))}
         </ul>
+        {help && (
+          <div className="mt-5 rounded-lg border border-exam-border px-4 py-3 text-sm leading-relaxed">
+            <p className="font-semibold">{help.title}</p>
+            <p className="mt-1">{help.text}</p>
+            <p className="mt-1">{help.timer}</p>
+          </div>
+        )}
+        {section === "speaking" && <MicCheck />}
         <p className="mt-6 rounded-lg bg-exam-muted px-4 py-3 text-sm">
           The timer starts when you press <strong>Start</strong>. When time runs out, your answers are submitted
           automatically.

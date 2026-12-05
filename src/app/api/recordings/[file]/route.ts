@@ -1,8 +1,7 @@
-import path from "node:path";
 import { loadAttemptWithTest } from "@/lib/attempts";
 import { getCurrentUser } from "@/lib/auth";
-import { RECORDING_NAME, RECORDING_TYPES, RECORDINGS_DIR } from "@/lib/recordings";
-import { serveFile } from "@/lib/serve-file";
+import { RECORDING_NAME, RECORDING_TYPES } from "@/lib/recordings";
+import { fileResponse } from "@/lib/storage";
 
 /** Plays back a speaking recording — only to the student who made it and to staff. */
 export async function GET(request: Request, { params }: RouteContext<"/api/recordings/[file]">) {
@@ -18,7 +17,7 @@ export async function GET(request: Request, { params }: RouteContext<"/api/recor
   // Only the current take of a question is available.
   if (!allowed || row.attempt.answers[`S${match[2]}`] !== file) return new Response("Not found", { status: 404 });
 
-  return serveFile(request, path.join(RECORDINGS_DIR, file), {
+  return fileResponse(request, "recordings", file, {
     "Content-Type": RECORDING_TYPES[match[3]],
     "Cache-Control": "private, no-store",
   });

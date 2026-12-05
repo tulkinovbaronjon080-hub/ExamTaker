@@ -3,9 +3,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { startAttempt } from "@/app/exam/actions";
 import { ScoreCells } from "@/components/results";
-import { cx, EmptyState, formatDate, PageHeader, StatusBadge, ui } from "@/components/ui";
+import { cx, EmptyState, PageHeader, StatusBadge, ui } from "@/components/ui";
 import { db } from "@/db";
 import { attempts, tests } from "@/db/schema";
+import { fmt } from "@/i18n";
+import { dateFormatter, getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { formatPoints, generalTotal, isGeneral } from "@/lib/scoring";
 import { countQuestions } from "@/lib/test-schema";
@@ -22,7 +24,8 @@ const SECTION_STYLE = {
 } as const;
 
 export default async function StudentDashboard() {
-  const user = await requireUser();
+  const [user, m, formatDate] = await Promise.all([requireUser(), getMessages(), dateFormatter()]);
+  const t = m.student;
 
   const [available, mine] = await Promise.all([
     db
@@ -58,45 +61,42 @@ export default async function StudentDashboard() {
   return (
     <>
       <PageHeader
-        title={`Hello, ${user.name.split(" ")[0]} 👋`}
-        description="Choose a mock test below. Each section is timed, just like the real computer-delivered IELTS."
+        title={fmt(t.hello, { name: user.name.split(" ")[0] })}
+        description={t.description}
       />
 
       <div className="mb-10 grid gap-4 sm:grid-cols-3">
-        <Stat label="Tests completed" value={String(finished.length)} />
-        <Stat label="Best overall band" value={bands.length ? Math.max(...bands).toFixed(1) : "—"} />
-        <Stat
-          label="Latest result"
-          value={latestResult}
-        />
+        <Stat label={t.completed} value={String(finished.length)} />
+        <Stat label={t.bestBand} value={bands.length ? Math.max(...bands).toFixed(1) : "—"} />
+        <Stat label={t.latest} value={latestResult} />
       </div>
 
-      <h2 className="mb-4 text-lg font-semibold text-slate-900">Available tests</h2>
+      <h2 className="mb-4 text-lg font-semibold text-slate-900">{t.available}</h2>
       {available.length === 0 ? (
-        <EmptyState title="No tests yet" description="Your teacher hasn't published any tests. Check back soon." />
+        <EmptyState title={t.noTestsTitle} description={t.noTestsDesc} />
       ) : (
         <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {available.map((t) => {
-            const counts = countQuestions(t.content);
-            const resumeId = inProgress.get(t.id);
+          {available.map((test) => {
+            const counts = countQuestions(test.content);
+            const resumeId = inProgress.get(test.id);
             return (
-              <article key={t.id} className={cx(ui.card, "flex flex-col p-6 transition hover:-translate-y-0.5 hover:shadow-md")}>
-                <h3 className="font-semibold text-slate-900">{t.title}</h3>
-                {t.description && <p className="mt-1 line-clamp-2 text-sm text-slate-500">{t.description}</p>}
+              <article key={test.id} className={cx(ui.card, "flex flex-col p-6 transition hover:-translate-y-0.5 hover:shadow-md")}>
+                <h3 className="font-semibold text-slate-900">{test.title}</h3>
+                {test.description && <p className="mt-1 line-clamp-2 text-sm text-slate-500">{test.description}</p>}
                 <ul className="mt-4 flex flex-wrap gap-2">
                   {(["listening", "reading", "grammar", "vocabulary", "writing", "speaking"] as const).map((s) =>
-                    t.content[s] ? (
+                    test.content[s] ? (
                       <li key={s} className={cx("rounded-md px-2 py-1 text-xs font-medium", SECTION_STYLE[s])}>
-                        {s[0].toUpperCase() + s.slice(1)} · {t.content[s]!.durationMinutes}m
-                        {s !== "writing" && ` · ${counts[s]}Q`}
+                        {m.common.sections[s]} · {fmt(t.minutesShort, { n: test.content[s]!.durationMinutes })}
+                        {s !== "writing" && ` · ${fmt(t.questionsShort, { n: counts[s] })}`}
                       </li>
                     ) : null,
                   )}
                 </ul>
                 <form action={startAttempt} className="mt-6 pt-2">
-                  <input type="hidden" name="testId" value={t.id} />
+                  <input type="hidden" name="testId" value={test.id} />
                   <button type="submit" className={cx(ui.btn, resumeId ? ui.btnSecondary : ui.btnPrimary, "w-full")}>
-                    {resumeId ? "Continue test →" : "Start test →"}
+                    {resumeId ? t.continue : t.start}
                   </button>
                 </form>
               </article>
@@ -105,22 +105,22 @@ export default async function StudentDashboard() {
         </div>
       )}
 
-      <h2 className="mt-12 mb-4 text-lg font-semibold text-slate-900">My results</h2>
+      <h2 className="mt-12 mb-4 text-lg font-semibold text-slate-900">{t.myResults}</h2>
       {finished.length === 0 ? (
-        <EmptyState title="No results yet" description="Finish a test and your band scores will appear here." />
+        <EmptyState title={t.noResultsTitle} description={t.noResultsDesc} />
       ) : (
         <div className={cx(ui.card, "overflow-x-auto")}>
           <table className="w-full">
             <thead className="border-b border-slate-100 bg-slate-50/70">
               <tr>
-                <th className={ui.th}>Test</th>
-                <th className={ui.th}>Date</th>
+                <th className={ui.th}>{m.common.test}</th>
+                <th className={ui.th}>{m.common.date}</th>
                 <th className={cx(ui.th, "text-center")}>L</th>
                 <th className={cx(ui.th, "text-center")}>R</th>
                 <th className={cx(ui.th, "text-center")}>W</th>
                 <th className={cx(ui.th, "text-center")}>S</th>
-                <th className={cx(ui.th, "text-center")}>Overall</th>
-                <th className={ui.th}>Status</th>
+                <th className={cx(ui.th, "text-center")}>{m.common.overall}</th>
+                <th className={ui.th}>{m.common.status}</th>
                 <th className={ui.th} />
               </tr>
             </thead>
@@ -131,11 +131,11 @@ export default async function StudentDashboard() {
                   <td className={cx(ui.td, "whitespace-nowrap text-slate-500")}>{formatDate(a.submittedAt)}</td>
                   <ScoreCells attempt={a} content={content} />
                   <td className={ui.td}>
-                    <StatusBadge status={a.status} />
+                    <StatusBadge status={a.status} labels={m.common.statuses} />
                   </td>
                   <td className={cx(ui.td, "text-right")}>
                     <Link href={`/student/results/${a.id}`} className="font-medium text-indigo-600 hover:text-indigo-500">
-                      View →
+                      {m.common.view}
                     </Link>
                   </td>
                 </tr>

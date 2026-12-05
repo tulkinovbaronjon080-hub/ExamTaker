@@ -157,9 +157,14 @@ const isCaps = (s: string) => /[A-Z]/.test(s) && s === s.toUpperCase() && s.leng
 const nextLetter = (k: string) => String.fromCharCode(k.charCodeAt(0) + 1);
 
 /** "A  6 pm     B  7 pm     C  8 pm" → three options. Works on the raw line (tabs and double spaces kept). */
-function splitOptions(raw: string, firstKey: string): Option[] | null {
+/**
+ * "A  6 pm   B  7 pm" → options. `loose` also accepts single spaces between options
+ * ("A tea B coffee") as text recognition (OCR) produces; it is only tried on lines
+ * that would otherwise be skipped.
+ */
+function splitOptions(raw: string, firstKey: string, loose = false): Option[] | null {
   const line = raw.replace(/ /g, " ").trim();
-  const re = /(^|\t|\s{2,})\(?([A-H])(?:[.)]|(?=\s))/g;
+  const re = loose ? /(^|\s)\(?([A-H])(?:[.)]|(?=\s))/g : /(^|\t|\s{2,})\(?([A-H])(?:[.)]|(?=\s))/g;
   const seq: { key: string; at: number; end: number; strong: boolean }[] = [];
   for (let m = re.exec(line); m; m = re.exec(line)) {
     const want = seq.length ? nextLetter(seq[seq.length - 1].key) : firstKey;
@@ -174,7 +179,7 @@ function splitOptions(raw: string, firstKey: string): Option[] | null {
     });
   }
   if (!seq.length || seq[0].at !== 0) return null;
-  if (seq.length === 1 && !seq[0].strong) return null;
+  if (seq.length === 1 && !seq[0].strong && !loose) return null;
   const out: Option[] = [];
   for (let i = 0; i < seq.length; i++) {
     let text = line.slice(seq[i].end, seq[i + 1]?.at ?? line.length).trim();
@@ -363,10 +368,10 @@ export function parseGeneralTemplate(text: string): ImportResult {
 
     const g0 = group as Group | null;
     const lastQ = g0 ? g0.questions[g0.questions.length - 1] : undefined;
+    const firstKey = String.fromCharCode(65 + (lastQ ? lastQ.options.length : (g0?.options.length ?? 0)));
 
     // ---- Options (A B C) of the current question, or a matching list ----
     if (g0) {
-      const firstKey = String.fromCharCode(65 + (lastQ ? lastQ.options.length : g0.options.length));
       const opts = splitOptions(raw, firstKey);
       if (opts) {
         if (lastQ) lastQ.options.push(...opts);
@@ -428,6 +433,13 @@ export function parseGeneralTemplate(text: string): ImportResult {
     }
     if (g0.questions.length === 0 || EXAMPLE_RE.test(line)) {
       g0.instructions.push(line);
+      continue;
+    }
+    // Options separated by single spaces, as text recognition (OCR) gives them.
+    const looseOpts = splitOptions(raw, firstKey, true);
+    if (looseOpts) {
+      if (lastQ) lastQ.options.push(...looseOpts);
+      else g0.options.push(...looseOpts);
       continue;
     }
     warnings.push(`Line ${ln}: "${line.slice(0, 60)}" was not understood and was skipped.`);

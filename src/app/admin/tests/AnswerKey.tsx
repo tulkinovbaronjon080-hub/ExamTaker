@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { cx, ui } from "@/components/ui";
+import type { Messages } from "@/i18n";
+import { fmt } from "@/i18n/fmt";
 
 /**
  * Answer key editor: every auto-marked question with a control to set its correct answer.
@@ -20,20 +22,22 @@ type Row = {
   answer: unknown;
 };
 
-const SECTIONS: [string, "parts" | "passages", string][] = [
-  ["listening", "parts", "Listening"],
-  ["reading", "passages", "Reading"],
-  ["grammar", "parts", "Grammar"],
-  ["vocabulary", "parts", "Vocabulary"],
+type AutoSection = "listening" | "reading" | "grammar" | "vocabulary";
+const SECTIONS: [AutoSection, "parts" | "passages"][] = [
+  ["listening", "parts"],
+  ["reading", "passages"],
+  ["grammar", "parts"],
+  ["vocabulary", "parts"],
 ];
 const TF = ["TRUE", "FALSE", "NOT GIVEN"];
 const YN = ["YES", "NO", "NOT GIVEN"];
 
 const arr = (v: unknown): Json[] => (Array.isArray(v) ? (v.filter((x) => x && typeof x === "object") as Json[]) : []);
 
-function collect(raw: Json): { title: string; rows: Row[] }[] {
+function collect(raw: Json, labels: Record<AutoSection, string>): { title: string; rows: Row[] }[] {
   const out: { title: string; rows: Row[] }[] = [];
-  for (const [section, container, title] of SECTIONS) {
+  for (const [section, container] of SECTIONS) {
+    const title = labels[section];
     const s = raw[section];
     if (!s || typeof s !== "object") continue;
     const rows: Row[] = [];
@@ -75,9 +79,20 @@ function filled(row: Row): boolean {
   return row.options.some((o) => o.value === row.answer);
 }
 
-export function AnswerKey({ raw, onChange }: { raw: Json; onChange: (json: Json) => void }) {
+export function AnswerKey({
+  raw,
+  onChange,
+  t,
+  sections: labels,
+}: {
+  raw: Json;
+  onChange: (json: Json) => void;
+  t: Messages["answerKey"];
+  /** Section names in the interface language. */
+  sections: Record<AutoSection, string>;
+}) {
   const [onlyMissing, setOnlyMissing] = useState(false);
-  const sections = collect(raw);
+  const sections = collect(raw, labels);
   const rows = sections.flatMap((s) => s.rows);
   if (!rows.length) return null;
   const missing = rows.filter((r) => !filled(r)).length;
@@ -93,21 +108,20 @@ export function AnswerKey({ raw, onChange }: { raw: Json; onChange: (json: Json)
   return (
     <details open={missing > 0} className="border-t border-slate-100">
       <summary className="flex cursor-pointer items-center gap-3 px-6 py-3 text-sm font-medium text-slate-700 select-none hover:text-slate-900">
-        <span>Answer key</span>
+        <span>{t.title}</span>
         <span
           className={cx(
             "rounded-full px-2 py-0.5 text-xs font-semibold",
             missing ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800",
           )}
         >
-          {rows.length - missing} / {rows.length} answered
+          {fmt(t.answered, { done: rows.length - missing, total: rows.length })}
         </span>
       </summary>
       <div className="px-6 pb-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
           <p>
-            Click the correct option, or type the answer. Several accepted answers: separate them with{" "}
-            <kbd className="rounded bg-slate-100 px-1">/</kbd> (e.g. <em>didn&apos;t see / did not see</em>).
+            {t.help} <kbd className="rounded bg-slate-100 px-1">/</kbd> {t.example}
           </p>
           <label className="flex items-center gap-1.5">
             <input
@@ -116,7 +130,7 @@ export function AnswerKey({ raw, onChange }: { raw: Json; onChange: (json: Json)
               onChange={(e) => setOnlyMissing(e.target.checked)}
               className="size-3.5 accent-indigo-600"
             />
-            Only missing
+            {t.onlyMissing}
           </label>
         </div>
         <div className="space-y-5">
@@ -140,9 +154,15 @@ export function AnswerKey({ raw, onChange }: { raw: Json; onChange: (json: Json)
                         {row.prompt}
                       </span>
                       {row.type === "gap" ? (
-                        <GapAnswer n={row.n} section={s.title} value={row.answer} onCommit={(v) => setAnswer(row.loc, v)} />
+                        <GapAnswer
+                          n={row.n}
+                          section={s.title}
+                          value={row.answer}
+                          onCommit={(v) => setAnswer(row.loc, v)}
+                          t={t}
+                        />
                       ) : (
-                        <div className="flex flex-wrap gap-1" role="group" aria-label={`${s.title} question ${row.n}`}>
+                        <div className="flex flex-wrap gap-1" role="group" aria-label={fmt(t.questionAria, { section: s.title, n: row.n })}>
                           {row.options.map((o) => {
                             const on = row.answer === o.value;
                             const letter = row.type === "mcq" || row.type === "matching";
@@ -191,11 +211,13 @@ function GapAnswer({
   section,
   value,
   onCommit,
+  t,
 }: {
   n: number;
   section: string;
   value: unknown;
   onCommit: (v: string | string[]) => void;
+  t: Messages["answerKey"];
 }) {
   const shown = Array.isArray(value) ? value.join(" / ") : String(value ?? "");
   const [text, setText] = useState(shown);
@@ -225,8 +247,8 @@ function GapAnswer({
           commit();
         }
       }}
-      placeholder="correct answer"
-      aria-label={`${section} question ${n} answer`}
+      placeholder={t.placeholder}
+      aria-label={fmt(t.answerAria, { section, n })}
       className={cx(ui.input, "w-full py-1.5 text-sm sm:w-64")}
     />
   );

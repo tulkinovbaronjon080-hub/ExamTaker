@@ -1,12 +1,11 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { attempts } from "@/db/schema";
 import { loadAttemptWithTest, SAVE_GRACE_MS, sectionDeadline } from "@/lib/attempts";
 import { getCurrentUser } from "@/lib/auth";
-import { extensionFor, MAX_RECORDING_BYTES, RECORDING_NAME, RECORDINGS_DIR } from "@/lib/recordings";
+import { extensionFor, MAX_RECORDING_BYTES, RECORDING_NAME, RECORDING_TYPES } from "@/lib/recordings";
+import { deleteFiles, saveFile } from "@/lib/storage";
 import { speakingNumbers } from "@/lib/test-schema";
 
 /**
@@ -48,8 +47,7 @@ export async function POST(request: Request) {
   }
 
   const name = `a${attemptId}-q${n}-${randomBytes(6).toString("hex")}.${ext}`;
-  await mkdir(RECORDINGS_DIR, { recursive: true });
-  await writeFile(path.join(RECORDINGS_DIR, name), Buffer.from(await file.arrayBuffer()));
+  await saveFile("recordings", name, Buffer.from(await file.arrayBuffer()), RECORDING_TYPES[ext]);
 
   // Atomic update of one key, so two uploads at once cannot overwrite each other.
   const key = `S${n}`;
@@ -59,14 +57,14 @@ export async function POST(request: Request) {
     .where(and(eq(attempts.id, attemptId), eq(attempts.status, "in_progress"), eq(attempts.currentSection, "speaking")))
     .returning({ id: attempts.id });
   if (!updated) {
-    await unlink(path.join(RECORDINGS_DIR, name)).catch(() => {});
+    await deleteFiles("recordings", [name]);
     return Response.json({ error: "The Speaking section is closed." }, { status: 409 });
   }
 
   // Replace an earlier take of the same question.
   const previous = attempt.answers[key];
   if (previous && previous !== name && RECORDING_NAME.test(previous)) {
-    await unlink(path.join(RECORDINGS_DIR, previous)).catch(() => {});
+    await deleteFiles("recordings", [previous]);
   }
 
   return Response.json({ file: name });

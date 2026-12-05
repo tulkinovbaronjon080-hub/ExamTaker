@@ -10,33 +10,48 @@
     "db:push": "drizzle-kit push",
     "db:seed": "tsx --env-file-if-exists=.env.local scripts/seed.ts",
     "make:template": "tsx scripts/make-template.ts",
+    "backup": "tsx --env-file-if-exists=.env.local scripts/backup.ts",
     "setup": "npm run db:push && npm run db:seed",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",
+    "@napi-rs/canvas": "^1.2.1",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@vercel/blob": "^2.9.0",
     "bcryptjs": "^3.0.3",
     "drizzle-orm": "^0.45.4",
+    "exceljs": "^4.4.0",
     "jose": "^6.2.19",
     "mammoth": "^1.13.0",
     "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "^0.0.1",
+    "tesseract.js": "^7.0.0",
     "unpdf": "^2.2.3",
+    "word-extractor": "^1.0.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/turbopack": "4.3.3",
-    "@types/node": "^20",
+    "@types/node": "^24.19.4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/word-extractor": "^1.0.6",
+    "@vitest/coverage-v8": "^5.1.2",
     "docx": "^9.16.2",
     "drizzle-kit": "^0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   }
 }

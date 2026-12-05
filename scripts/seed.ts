@@ -6,16 +6,25 @@ import { createClient } from "@libsql/client";
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/libsql";
+import { databaseConfig } from "../src/db/connection";
 import { tests, users } from "../src/db/schema";
 import { SAMPLE_TEST } from "../src/lib/sample-test";
 import { testContentSchema } from "../src/lib/test-schema";
 
-const db = drizzle(createClient({ url: process.env.DATABASE_URL ?? "file:./data/ielts.db" }));
+const config = databaseConfig();
+const db = drizzle(createClient(config));
+/** A hosted database is reachable from the internet: never give it accounts with public demo passwords. */
+const hosted = !config.url.startsWith("file:");
 
+/**
+ * Passwords come from SEED_ADMIN_PASSWORD / SEED_TEACHER_PASSWORD / SEED_STUDENT_PASSWORD
+ * (e.g. in .env.local). Without them the well-known demo passwords are used, and those
+ * accounts must choose their own password at first sign-in.
+ */
 const DEMO_USERS = [
-  { name: "Admin", email: "admin@ielts.local", password: "admin123", role: "admin" as const },
-  { name: "Teacher Demo", email: "teacher@ielts.local", password: "teacher123", role: "teacher" as const },
-  { name: "Student Demo", email: "student@ielts.local", password: "student123", role: "student" as const },
+  { name: "Admin", email: "admin@ielts.local", env: "SEED_ADMIN_PASSWORD", demo: "admin123", role: "admin" as const },
+  { name: "Teacher Demo", email: "teacher@ielts.local", env: "SEED_TEACHER_PASSWORD", demo: "teacher123", role: "teacher" as const },
+  { name: "Student Demo", email: "student@ielts.local", env: "SEED_STUDENT_PASSWORD", demo: "student123", role: "student" as const },
 ];
 
 async function main() {
@@ -27,12 +36,30 @@ async function main() {
       if (u.role === "admin") adminId = existing.id;
       continue;
     }
+    const fromEnv = process.env[u.env];
+    if (fromEnv !== undefined && fromEnv.length < 8) throw new Error(`${u.env} must be at least 8 characters.`);
+    if (hosted && !fromEnv) {
+      // Whoever signed in first with the demo password could take the account over.
+      console.log(`• skipped ${u.email}: set ${u.env} to create it on a hosted database`);
+      continue;
+    }
+    const password = fromEnv ?? u.demo;
     const [row] = await db
       .insert(users)
-      .values({ name: u.name, email: u.email, role: u.role, passwordHash: await bcrypt.hash(u.password, 10) })
+      .values({
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        passwordHash: await bcrypt.hash(password, 10),
+        mustChangePassword: !fromEnv,
+      })
       .returning({ id: users.id });
     if (u.role === "admin") adminId = row.id;
-    console.log(`✓ created ${u.role}: ${u.email} / ${u.password}`);
+    console.log(
+      fromEnv
+        ? `✓ created ${u.role}: ${u.email} (password from ${u.env})`
+        : `✓ created ${u.role}: ${u.email} / ${password}  — must be changed at first sign-in`,
+    );
   }
 
   const title = "Sample Mock Test 1";

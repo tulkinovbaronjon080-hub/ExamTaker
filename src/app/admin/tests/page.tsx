@@ -1,9 +1,11 @@
 import { count, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Badge, cx, EmptyState, formatDate, PageHeader, ui } from "@/components/ui";
+import { Badge, cx, EmptyState, PageHeader, ui } from "@/components/ui";
 import { db } from "@/db";
 import { attempts, tests } from "@/db/schema";
+import { fmt } from "@/i18n";
+import { dateFormatter, getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { countQuestions } from "@/lib/test-schema";
 import { PublishToggle } from "./PublishToggle";
@@ -11,7 +13,8 @@ import { PublishToggle } from "./PublishToggle";
 export const metadata: Metadata = { title: "Tests" };
 
 export default async function TestsPage() {
-  await requireUser(["admin", "teacher"]);
+  const [, m, formatDate] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), dateFormatter()]);
+  const tt = m.tests;
   const rows = await db
     .select({ test: tests, attempts: count(attempts.id) })
     .from(tests)
@@ -22,21 +25,21 @@ export default async function TestsPage() {
   return (
     <>
       <PageHeader
-        title="Tests"
-        description="Create mock tests and publish them to students."
+        title={tt.title}
+        description={tt.description}
         actions={
           <Link href="/admin/tests/new" className={cx(ui.btn, ui.btnPrimary)}>
-            + New test
+            {tt.newTest}
           </Link>
         }
       />
       {rows.length === 0 ? (
         <EmptyState
-          title="No tests yet"
-          description="Create your first test from the sample template."
+          title={tt.emptyTitle}
+          description={tt.emptyDesc}
           action={
             <Link href="/admin/tests/new" className={cx(ui.btn, ui.btnPrimary)}>
-              Create a test
+              {tt.create}
             </Link>
           }
         />
@@ -45,11 +48,11 @@ export default async function TestsPage() {
           <table className="w-full">
             <thead className="border-b border-slate-100 bg-slate-50/70">
               <tr>
-                <th className={ui.th}>Title</th>
-                <th className={ui.th}>Sections</th>
-                <th className={cx(ui.th, "text-center")}>Attempts</th>
-                <th className={ui.th}>Updated</th>
-                <th className={ui.th}>Visibility</th>
+                <th className={ui.th}>{tt.colTitle}</th>
+                <th className={ui.th}>{tt.colSections}</th>
+                <th className={cx(ui.th, "text-center")}>{tt.colAttempts}</th>
+                <th className={ui.th}>{tt.colUpdated}</th>
+                <th className={ui.th}>{tt.colVisibility}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -65,20 +68,20 @@ export default async function TestsPage() {
                     <td className={ui.td}>
                       <div className="flex flex-wrap gap-1.5">
                         <Badge tone={t.content.format === "general" ? "green" : "blue"}>
-                          {t.content.format === "general" ? "General English" : "IELTS"}
+                          {t.content.format === "general" ? m.common.general : m.common.ielts}
                         </Badge>
                         {c.listening > 0 && <Badge tone="blue">L · {c.listening}Q</Badge>}
                         {c.reading > 0 && <Badge tone="green">R · {c.reading}Q</Badge>}
                         {c.grammar > 0 && <Badge>G · {c.grammar}Q</Badge>}
                         {c.vocabulary > 0 && <Badge>V · {c.vocabulary}Q</Badge>}
-                        {c.writing > 0 && <Badge>W · {c.writing} tasks</Badge>}
+                        {c.writing > 0 && <Badge>W · {fmt(tt.tasks, { n: c.writing })}</Badge>}
                         {c.speaking > 0 && <Badge tone="amber">S · {c.speaking}Q</Badge>}
                       </div>
                     </td>
                     <td className={cx(ui.td, "text-center tabular-nums")}>{n}</td>
                     <td className={cx(ui.td, "text-slate-500")}>{formatDate(t.updatedAt)}</td>
                     <td className={ui.td}>
-                      <PublishToggle testId={t.id} published={t.published} />
+                      <PublishToggle testId={t.id} published={t.published} labels={{ on: tt.published, off: tt.draft }} />
                     </td>
                   </tr>
                 );

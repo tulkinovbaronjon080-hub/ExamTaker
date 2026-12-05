@@ -29,7 +29,33 @@ Demo accounts (created by `npm run db:seed`):
 | Teacher | teacher@ielts.local | teacher123 |
 | Student | student@ielts.local | student123 |
 
-Change or delete these accounts before real use.
+### Passwords
+
+The demo passwords are public, so each demo account **must choose its own
+password at first sign-in** (`/account/password`). To seed with your own
+passwords instead, set them before `npm run db:seed` (at least 8 characters):
+
+```
+SEED_ADMIN_PASSWORD=…
+SEED_TEACHER_PASSWORD=…
+SEED_STUDENT_PASSWORD=…
+```
+
+When staff create an account or reset a password, the user is asked to choose
+their own password at next sign-in (the box can be unticked when creating an
+account). The users list marks accounts that still have a temporary password.
+Anyone can change their password from the **Password** link in the header.
+
+### Language
+
+The staff panel, dashboards and results are available in **O‘zbekcha, Русский
+and English**. The language follows the browser, and can be changed with the
+switcher in the header or on the sign-in page (remembered in a `lang` cookie).
+The exam screens themselves stay in English like the real test; when the
+interface is in Uzbek or Russian, the instructions screen adds a short help note
+in that language. Texts live in `src/i18n/en.ts` (the source), `uz.ts` and
+`ru.ts`; TypeScript and `tests/i18n.test.ts` check that every key and
+`{placeholder}` is present in all three.
 
 ## How it works
 
@@ -111,10 +137,19 @@ Question types are worked out automatically: options under a question → multip
 choice; an option list before the questions → matching; TRUE/FALSE/NOT GIVEN or
 YES/NO/NOT GIVEN answers → those types; everything else → gap fill. Problems are
 listed with their line number so the teacher can fix the document and upload it
-again. `.docx` gives the best result; text PDFs work too, scanned PDFs and old
-`.doc` files do not. Parsing happens on the server with no AI or internet access
+again. Parsing happens on the server with no AI or internet access
 (`src/lib/import/template.ts`, endpoint `POST /api/import`). After changing the
 parser, rebuild the template with `npm run make:template`.
+
+Accepted files (`src/lib/import/extract.ts`):
+
+| File | How it is read |
+|---|---|
+| `.docx` | Best result (mammoth) |
+| `.doc` (Word 97–2003) | Text is read with word-extractor |
+| PDF with text | Text layer |
+| Scanned PDF | Text recognition (Tesseract, English, offline) — up to 12 pages, a few seconds per page. Check the result carefully. |
+| `.txt` | As is |
 
 ### Exam time
 
@@ -162,6 +197,53 @@ address over plain HTTP (e.g. `http://192.168.1.10:3000`), put it behind HTTPS
 (for example a reverse proxy with a certificate), or in Chrome on each student
 computer add the address at `chrome://flags/#unsafely-treat-insecure-origin-as-secure`.
 
+The Speaking instructions screen checks this for you: on an insecure page it
+shows a warning with the address to add, otherwise a **Test microphone** button
+with a level meter, so problems are found before the timer starts.
+
+## Results in Excel
+
+Staff panel → Submissions: filter by test, dates (From / To) and status, then
+**Export to Excel**. The file has one sheet per test with the student, dates,
+status and the scores of that test's sections (bands for IELTS; points, total
+and % for General English). Endpoint: `GET /api/export` with the same filters
+(`?test=3&from=2026-09-01&to=2026-09-30&status=graded`), staff only.
+
+## Backup
+
+```bash
+npm run backup
+```
+
+Copies the database (a consistent snapshot, safe while the server runs) plus
+`data/uploads` and `data/recordings` into `backups/ielts-YYYY-MM-DD_HHMMSS.tar.gz`
+and keeps the newest 14 archives. Options: `BACKUP_DIR` (where to write, e.g. a
+USB or network drive) and `BACKUP_KEEP` (how many to keep).
+
+Run it every night:
+
+- **Windows** (Task Scheduler): create a daily task that runs
+  `cmd /c cd /d C:\path\to\IELTSExamTaker && npm run backup`.
+- **Linux/macOS** (cron): `0 2 * * * cd /path/to/IELTSExamTaker && npm run backup`.
+
+To restore: stop the server, extract the archive and put `ielts.db`,
+`uploads/` and `recordings/` back into `data/`, then start the server.
+Keep a copy of the backups on another computer or drive.
+
+## Tests
+
+```bash
+npm test               # unit tests (scoring, validation, importers, Excel table, languages)
+npm run test:coverage  # same, with a coverage report (80% minimum)
+npm run test:e2e       # browser tests (Playwright, uses installed Chrome)
+```
+
+The browser tests start their own server on port 3100 with a separate database
+(`data/e2e.db`), import the General English template, take the test as a
+student, grade it as a teacher, download the Excel file and check the forced
+password change. Use `E2E_BROWSER=chromium` after `npx playwright install
+chromium` if Chrome is not installed.
+
 ## Project layout
 
 ```
@@ -170,9 +252,13 @@ src/app/student/       student dashboard and results
 src/app/admin/         staff panel: tests, submissions/grading, users
 src/app/api/           media upload and range-aware media serving
 src/components/exam/   exam UI (shell, questions, reading passage, audio)
-src/lib/               auth, scoring, test schema, attempt logic
+src/lib/               auth, scoring, test schema, attempt logic, importers, Excel table
+src/i18n/              interface texts (uz, ru, en)
 src/db/                Drizzle schema (SQLite via libSQL)
 scripts/seed.ts        demo data
+scripts/backup.ts      backup (npm run backup)
+tests/, e2e/           unit and browser tests
 ```
 
-Uploaded files and the database live in `data/` (git-ignored). Back it up.
+Uploaded files and the database live in `data/` (git-ignored). Back them up
+with `npm run backup`.

@@ -3,8 +3,12 @@
 import { startTransition, useActionState, useMemo, useRef, useState, useTransition } from "react";
 import { cx, ui } from "@/components/ui";
 import { SAMPLE_GENERAL, SAMPLE_SPEAKING, SAMPLE_TEST } from "@/lib/sample-test";
+import { upload as uploadToBlob } from "@vercel/blob/client";
+import { MEDIA_TYPES, mediaFileName, extensionOf } from "@/lib/media";
 import { DEFAULT_RUBRIC, DEFAULT_SECTION_POINTS } from "@/lib/scoring";
 import { countQuestions, type ExamFormat, testContentSchema } from "@/lib/test-schema";
+import type { Messages } from "@/i18n";
+import { fmt } from "@/i18n/fmt";
 import { AnswerKey } from "./AnswerKey";
 import { deleteTest, saveTest, type SaveTestState } from "../actions";
 
@@ -22,35 +26,15 @@ const SAMPLE_GENERAL_JSON = JSON.stringify(SAMPLE_GENERAL, null, 2);
 
 type SectionName = "listening" | "reading" | "grammar" | "vocabulary" | "writing" | "speaking";
 const SECTION_ORDER: SectionName[] = ["listening", "reading", "grammar", "vocabulary", "writing", "speaking"];
-const LABEL: Record<SectionName, string> = {
-  listening: "Listening",
-  reading: "Reading",
-  grammar: "Grammar",
-  vocabulary: "Vocabulary",
-  writing: "Writing",
-  speaking: "Speaking",
-};
 
 /**
  * Sections the teacher can switch on or off ("taken on the computer"), per exam type.
  * IELTS always has Listening and Reading; a General English test may leave out any section.
  */
-const OPTIONAL: Record<ExamFormat, { key: SectionName; help: string }[]> = {
-  ielts: [
-    { key: "writing", help: "Students type their answers. Untick to leave Writing out of this test." },
-    {
-      key: "speaking",
-      help: "Students record answers with a microphone; a teacher listens and grades. Untick to leave Speaking out.",
-    },
-  ],
-  general: [
-    { key: "listening", help: "Questions on screen; the teacher plays the recording in the room." },
-    { key: "reading", help: "The text and its questions." },
-    { key: "grammar", help: "Choose the correct word, complete the sentences…" },
-    { key: "vocabulary", help: "Word forms, choose the correct word…" },
-    { key: "writing", help: "Students type the text; the teacher marks it with the criteria." },
-  ],
-};
+const OPTIONAL = {
+  ielts: ["writing", "speaking"],
+  general: ["listening", "reading", "grammar", "vocabulary", "writing"],
+} as const satisfies Record<ExamFormat, readonly SectionName[]>;
 const SECTION_TEMPLATES: Record<ExamFormat, Partial<Record<SectionName, unknown>>> = {
   ielts: { writing: SAMPLE_TEST.writing, speaking: SAMPLE_SPEAKING },
   general: {
@@ -81,7 +65,24 @@ function totalPoints(raw: Record<string, unknown>): number {
   return total;
 }
 
-export function TestEditor({ test }: { test?: Initial }) {
+/** Interface texts, passed in by the server page in the chosen language. */
+export type EditorTexts = { editor: Messages["editor"]; common: Messages["common"]; answerKey: Messages["answerKey"] };
+
+/** Vercel accepts at most 4.5 MB per request; leave room for the form fields. */
+const ONLINE_IMPORT_LIMIT = 4.4 * 1024 * 1024;
+
+export function TestEditor({
+  test,
+  texts,
+  directUpload = false,
+}: {
+  test?: Initial;
+  texts: EditorTexts;
+  /** Running on Vercel: media go straight to Blob storage and imports are limited to 4.5 MB. */
+  directUpload?: boolean;
+}) {
+  const { editor: t, common } = texts;
+  const LABEL = common.sections;
   const [state, action, pending] = useActionState<SaveTestState, FormData>(saveTest, {});
   // Controlled fields: React resets uncontrolled form fields after an action completes.
   const [title, setTitle] = useState(test?.title ?? "");
@@ -97,7 +98,7 @@ export function TestEditor({ test }: { test?: Initial }) {
     try {
       json = JSON.parse(content);
     } catch (e) {
-      return { ok: false as const, errors: [`Invalid JSON: ${(e as Error).message}`] };
+      return { ok: false as const, errors: [fmt(t.invalidJson, { error: (e as Error).message })] };
     }
     const r = testContentSchema.safeParse(json);
     if (!r.success) {
@@ -108,13 +109,13 @@ export function TestEditor({ test }: { test?: Initial }) {
       return {
         ok: false as const,
         errors: [
-          ...(noAnswer ? [`${noAnswer} question(s) still need a correct answer — fill them in under “Answer key”.`] : []),
+          ...(noAnswer ? [fmt(t.needAnswers, { n: noAnswer })] : []),
           ...other.slice(0, 8).map((i) => `${i.path.join(".") || "content"}: ${i.message}`),
         ],
       };
     }
     return { ok: true as const, counts: countQuestions(r.data), data: r.data };
-  }, [content]);
+  }, [content, t]);
 
   function formatJson() {
     try {
@@ -175,9 +176,7 @@ export function TestEditor({ test }: { test?: Initial }) {
     const untouched = content === SAMPLE_JSON || content === SAMPLE_GENERAL_JSON;
     if (
       !untouched &&
-      !confirm(
-        `Switch this test to ${next === "general" ? "General English" : "IELTS"}? The current questions are replaced with a sample — upload your file afterwards.`,
-      )
+      !confirm(fmt(t.switchConfirm, { type: next === "general" ? common.general : common.ielts }))
     ) {
       return;
     }
@@ -196,7 +195,11 @@ export function TestEditor({ test }: { test?: Initial }) {
   } | null>(null);
 
   async function importFile(file: File) {
-    if (test && !confirm(`Replace this test's questions with the content of "${file.name}"?`)) return;
+    if (directUpload && file.size > ONLINE_IMPORT_LIMIT) {
+      setImportInfo({ name: file.name, warnings: [], notes: [], error: t.tooLargeOnline });
+      return;
+    }
+    if (test && !confirm(fmt(t.replaceConfirm, { file: file.name }))) return;
     setImporting(true);
     try {
       const body = new FormData();
@@ -211,7 +214,7 @@ export function TestEditor({ test }: { test?: Initial }) {
         title?: string;
         error?: string;
       };
-      if (!res.ok || !data.content) throw new Error(data.error ?? "Import failed.");
+      if (!res.ok || !data.content) throw new Error(data.error ?? t.importFailed);
       setContent(JSON.stringify(data.content, null, 2));
       removed.current = {};
       // Name the test after the document's first line, or else the file name.
@@ -248,16 +251,12 @@ export function TestEditor({ test }: { test?: Initial }) {
         {test && <input type="hidden" name="id" value={test.id} />}
         <section className={cx(ui.card, "space-y-5 p-6")}>
           <fieldset>
-            <legend className="mb-2 text-sm font-semibold text-slate-900">Exam type</legend>
-            <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Exam type">
+            <legend className="mb-2 text-sm font-semibold text-slate-900">{t.examType}</legend>
+            <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label={t.examType}>
               {(
                 [
-                  ["ielts", "IELTS", "Listening, Reading, Writing, Speaking · band scores 0–9"],
-                  [
-                    "general",
-                    "General English",
-                    "University course test: Listening, Reading, Grammar, Vocabulary, Writing · points (e.g. 5 × 20 = 100)",
-                  ],
+                  ["ielts", common.ielts, t.ieltsHelp],
+                  ["general", common.general, t.generalHelp],
                 ] as [ExamFormat, string, string][]
               ).map(([value, label, help]) => (
                 <label
@@ -286,24 +285,24 @@ export function TestEditor({ test }: { test?: Initial }) {
           </fieldset>
           <div>
             <label htmlFor="title" className={ui.label}>
-              Title
+              {t.title}
             </label>
-            <input id="title" name="title" required value={title} onChange={(e) => setTitle(e.target.value)} className={ui.input} placeholder="Mock Test 3 — Academic" />
+            <input id="title" name="title" required value={title} onChange={(e) => setTitle(e.target.value)} className={ui.input} placeholder={t.titlePlaceholder} />
           </div>
           <div>
             <label htmlFor="description" className={ui.label}>
-              Description <span className="font-normal text-slate-400">(optional)</span>
+              {t.description} <span className="font-normal text-slate-400">{common.optional}</span>
             </label>
             <input id="description" name="description" value={description} onChange={(e) => setDescription(e.target.value)} className={ui.input} />
           </div>
           <div className="flex flex-wrap gap-6">
             <label className="flex items-center gap-2 text-sm text-slate-700">
               <input type="checkbox" name="published" checked={published} onChange={(e) => setPublished(e.target.checked)} className="size-4 accent-indigo-600" />
-              Published (visible to students)
+              {t.published}
             </label>
             <label className="flex items-center gap-2 text-sm text-slate-700">
               <input type="checkbox" name="showAnswers" checked={showAnswers} onChange={(e) => setShowAnswers(e.target.checked)} className="size-4 accent-indigo-600" />
-              Show correct answers after submission
+              {t.showAnswers}
             </label>
           </div>
           {listening && (
@@ -315,24 +314,22 @@ export function TestEditor({ test }: { test?: Initial }) {
                 className="mt-0.5 size-4 accent-indigo-600"
               />
               <span>
-                <span className="font-medium text-slate-900">Classroom listening</span>
-                <span className="block text-xs text-slate-500">
-                  The teacher plays the recording through the room speakers. Students see only the questions — no
-                  audio plays on their computers. (A listening section without any audio files works this way too.)
-                </span>
+                <span className="font-medium text-slate-900">{t.classroom}</span>
+                <span className="block text-xs text-slate-500">{t.classroomHelp}</span>
               </span>
             </label>
           )}
 
           <fieldset>
-            <legend className="mb-2 text-sm font-semibold text-slate-900">Taken on the computer</legend>
+            <legend className="mb-2 text-sm font-semibold text-slate-900">{t.onComputer}</legend>
             {format === "general" && (
-              <p className="mb-2 text-xs text-slate-500">
-                Tick the sections students take on the computer. Unticked sections are left out (e.g. done on paper).
-              </p>
+              <p className="mb-2 text-xs text-slate-500">{t.onComputerHelp}</p>
             )}
             <div className={cx("grid gap-3 sm:grid-cols-2", format === "general" && "lg:grid-cols-3")}>
-              {OPTIONAL[format].map(({ key, help }) => [key, `${LABEL[key]} on computer`, help] as const).map(([key, label, help]) => (
+              {OPTIONAL[format].map((key) => {
+                const help = format === "general" ? t.optional.general[key as keyof typeof t.optional.general] : t.optional.ielts[key as keyof typeof t.optional.ielts];
+                const label = fmt(t.sectionOnComputer, { section: LABEL[key] });
+                return (
                 <label
                   key={key}
                   className={cx(
@@ -353,19 +350,16 @@ export function TestEditor({ test }: { test?: Initial }) {
                     <span className="block text-xs text-slate-500">{help}</span>
                   </span>
                 </label>
-              ))}
+                );
+              })}
             </div>
-            {!raw && (
-              <p className="mt-2 text-xs text-red-600">
-                The test content has a JSON error. Import the file again, or fix it under &ldquo;Advanced&rdquo;.
-              </p>
-            )}
+            {!raw && <p className="mt-2 text-xs text-red-600">{t.jsonError}</p>}
           </fieldset>
 
           {raw && SECTION_ORDER.some((k) => raw[k]) && (
             <fieldset>
               <legend className="mb-2 text-sm font-semibold text-slate-900">
-                Time for each section <span className="font-normal text-slate-400">(minutes)</span>
+                {t.time} <span className="font-normal text-slate-400">{t.minutes}</span>
               </legend>
               <div className="flex flex-wrap items-end gap-3">
                 {SECTION_ORDER.filter((k) => raw[k] && typeof raw[k] === "object").map((k) => {
@@ -379,20 +373,20 @@ export function TestEditor({ test }: { test?: Initial }) {
                         max={180}
                         value={typeof minutes === "number" ? minutes : ""}
                         onChange={(e) => setSectionValue(k, "durationMinutes", e.target.valueAsNumber)}
-                        aria-label={`${k} time in minutes`}
+                        aria-label={fmt(t.timeAria, { section: LABEL[k] })}
                         className={cx(ui.input, "w-24")}
                       />
                     </label>
                   );
                 })}
                 <p className="pb-2.5 text-sm text-slate-500">
-                  Total{" "}
+                  {t.total}{" "}
                   <strong className="text-slate-900">
                     {SECTION_ORDER.reduce((s, k) => {
                       const m = (raw[k] as { durationMinutes?: unknown } | undefined)?.durationMinutes;
                       return s + (typeof m === "number" ? m : 0);
                     }, 0)}{" "}
-                    min
+                    {t.min}
                   </strong>
                 </p>
               </div>
@@ -402,8 +396,7 @@ export function TestEditor({ test }: { test?: Initial }) {
           {raw && format === "general" && SECTION_ORDER.some((k) => raw[k]) && (
             <fieldset>
               <legend className="mb-2 text-sm font-semibold text-slate-900">
-                Points for each section{" "}
-                <span className="font-normal text-slate-400">(shared equally between its questions)</span>
+                {t.points} <span className="font-normal text-slate-400">{t.pointsHint}</span>
               </legend>
               <div className="flex flex-wrap items-end gap-3">
                 {(["listening", "reading", "grammar", "vocabulary"] as const)
@@ -419,7 +412,7 @@ export function TestEditor({ test }: { test?: Initial }) {
                           max={1000}
                           value={typeof pts === "number" ? pts : DEFAULT_SECTION_POINTS}
                           onChange={(e) => setSectionValue(k, "points", e.target.valueAsNumber)}
-                          aria-label={`${k} points`}
+                          aria-label={fmt(t.pointsAria, { section: LABEL[k] })}
                           className={cx(ui.input, "w-24")}
                         />
                       </label>
@@ -427,14 +420,14 @@ export function TestEditor({ test }: { test?: Initial }) {
                   })}
                 {Boolean(raw.writing) && (
                   <div className="text-sm text-slate-600">
-                    <span className="mb-1 block font-medium">Writing</span>
+                    <span className="mb-1 block font-medium">{LABEL.writing}</span>
                     <span className="flex h-[42px] items-center rounded-lg bg-slate-50 px-3 text-slate-700 ring-1 ring-slate-200">
-                      {writingMax(raw)} <span className="ml-1 text-xs text-slate-400">by criteria</span>
+                      {writingMax(raw)} <span className="ml-1 text-xs text-slate-400">{t.byCriteria}</span>
                     </span>
                   </div>
                 )}
                 <p className="pb-2.5 text-sm text-slate-500">
-                  Total <strong className="text-slate-900">{totalPoints(raw)} points</strong>
+                  {t.total} <strong className="text-slate-900">{fmt(t.pointsTotal, { n: totalPoints(raw) })}</strong>
                 </p>
               </div>
             </fieldset>
@@ -443,13 +436,11 @@ export function TestEditor({ test }: { test?: Initial }) {
 
         <section className={cx(ui.card, "overflow-hidden")}>
           <div className="p-6">
-            <h2 className="text-sm font-semibold text-slate-900">Questions — import from Word or PDF</h2>
+            <h2 className="text-sm font-semibold text-slate-900">{t.importTitle}</h2>
             <p className="mt-1 text-sm text-slate-500">
-              {format === "general"
-                ? "Upload the test as it is printed for students (e.g. Assignment 3 Version A). Sections, tasks, questions, options, word limits and marking criteria are read automatically; paper-only parts are skipped. "
-                : "Write the test in Word using the template, then upload it. The sections, questions, answers and times are read from the file automatically. "}
+              {format === "general" ? t.importGeneral : t.importIelts}{" "}
               <a href={TEMPLATE_FILE[format]} download className="font-semibold text-indigo-600 hover:text-indigo-500">
-                Download the {format === "general" ? "General English" : "IELTS"} Word template
+                {fmt(t.downloadTemplate, { type: format === "general" ? common.general : common.ielts })}
               </a>
             </p>
             <label
@@ -458,12 +449,14 @@ export function TestEditor({ test }: { test?: Initial }) {
                 importing && "pointer-events-none opacity-60",
               )}
             >
-              <span className="font-medium text-slate-700">{importing ? "Reading the file…" : "Choose a .docx or .pdf file"}</span>
-              <span className="mt-0.5 text-xs">Word files give the best result. Scanned PDFs cannot be read.</span>
+              <span className="font-medium text-slate-700">{importing ? t.reading : t.choose}</span>
+              <span className="mt-0.5 text-xs">
+                {importing ? t.scanSlow : t.chooseHint}
+              </span>
               <input
                 type="file"
-                accept=".docx,.pdf,.txt"
-                aria-label="Import test from Word or PDF"
+                accept=".docx,.doc,.pdf,.txt"
+                aria-label={t.importAria}
                 className="sr-only"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
@@ -491,9 +484,8 @@ export function TestEditor({ test }: { test?: Initial }) {
                 ) : (
                   <>
                     <p className="font-semibold">
-                      ✓ Imported {importInfo.name}
-                      {importInfo.warnings.length > 0 &&
-                        ` — ${importInfo.warnings.length} thing(s) to fix in the document, then upload it again:`}
+                      {fmt(t.imported, { file: importInfo.name })}
+                      {importInfo.warnings.length > 0 && fmt(t.toFix, { n: importInfo.warnings.length })}
                     </p>
                     {importInfo.warnings.length > 0 && (
                       <ul className="mt-1 max-h-48 space-y-0.5 overflow-y-auto">
@@ -504,7 +496,7 @@ export function TestEditor({ test }: { test?: Initial }) {
                     )}
                     {importInfo.notes.map((n) => (
                       <p key={n} className="mt-2 font-medium">
-                        Next: {n}
+                        {t.next} {n}
                       </p>
                     ))}
                   </>
@@ -513,25 +505,32 @@ export function TestEditor({ test }: { test?: Initial }) {
             )}
           </div>
 
-          {raw && <AnswerKey raw={raw} onChange={(json) => setContent(JSON.stringify(json, null, 2))} />}
+          {raw && (
+            <AnswerKey
+              raw={raw}
+              onChange={(json) => setContent(JSON.stringify(json, null, 2))}
+              t={texts.answerKey}
+              sections={LABEL}
+            />
+          )}
 
           <details className="border-t border-slate-100">
             <summary className="cursor-pointer px-6 py-3 text-sm font-medium text-slate-600 select-none hover:text-slate-900">
-              Advanced: edit the test as JSON
+              {t.advanced}
             </summary>
             <div className="flex justify-end gap-1 px-5 pb-2">
               <button type="button" onClick={formatJson} className={cx(ui.btn, ui.btnGhost, "px-3 py-1.5 text-xs")}>
-                Format
+                {t.format}
               </button>
               <button
                 type="button"
                 onClick={() =>
-                  confirm("Replace the content with the sample test?") &&
+                  confirm(t.loadSampleConfirm) &&
                   setContent(format === "general" ? SAMPLE_GENERAL_JSON : SAMPLE_JSON)
                 }
                 className={cx(ui.btn, ui.btnGhost, "px-3 py-1.5 text-xs")}
               >
-                Load sample
+                {t.loadSample}
               </button>
             </div>
             <textarea
@@ -539,7 +538,7 @@ export function TestEditor({ test }: { test?: Initial }) {
               value={content}
               onChange={(e) => setContent(e.target.value)}
               spellCheck={false}
-              aria-label="Test content JSON"
+              aria-label={t.jsonAria}
               className="block h-[36rem] w-full resize-y bg-slate-950 p-5 font-mono text-[13px] leading-relaxed text-slate-100 focus:outline-none"
             />
           </details>
@@ -552,15 +551,15 @@ export function TestEditor({ test }: { test?: Initial }) {
           >
             {check.ok ? (
               <p>
-                ✓ Valid —{" "}
+                {t.valid}{" "}
                 {[
-                  check.counts.listening && `${check.counts.listening} listening questions`,
-                  check.counts.reading && `${check.counts.reading} reading questions`,
-                  check.counts.grammar && `${check.counts.grammar} grammar questions`,
-                  check.counts.vocabulary && `${check.counts.vocabulary} vocabulary questions`,
-                  check.counts.writing && `${check.counts.writing} writing task(s)`,
-                  format === "general" && raw && `${totalPoints(raw)} points`,
-                  check.counts.speaking && `${check.counts.speaking} speaking questions`,
+                  check.counts.listening && fmt(t.countListening, { n: check.counts.listening }),
+                  check.counts.reading && fmt(t.countReading, { n: check.counts.reading }),
+                  check.counts.grammar && fmt(t.countGrammar, { n: check.counts.grammar }),
+                  check.counts.vocabulary && fmt(t.countVocabulary, { n: check.counts.vocabulary }),
+                  check.counts.writing && fmt(t.countWriting, { n: check.counts.writing }),
+                  format === "general" && raw && fmt(t.pointsTotal, { n: totalPoints(raw) }),
+                  check.counts.speaking && fmt(t.countSpeaking, { n: check.counts.speaking }),
                 ]
                   .filter(Boolean)
                   .join(", ")}
@@ -577,7 +576,7 @@ export function TestEditor({ test }: { test?: Initial }) {
 
         {state.errors && state.errors.length > 0 && (
           <div role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">
-            <p className="font-semibold">Couldn&apos;t save:</p>
+            <p className="font-semibold">{t.couldNotSave}</p>
             <ul className="mt-1 space-y-0.5">
               {state.errors.map((e) => (
                 <li key={e}>• {e}</li>
@@ -589,48 +588,46 @@ export function TestEditor({ test }: { test?: Initial }) {
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button type="submit" disabled={pending || !check.ok} className={cx(ui.btn, ui.btnPrimary)}>
-              {pending ? "Saving…" : test ? "Save changes" : "Create test"}
+              {pending ? common.saving : test ? t.saveChanges : t.createTest}
             </button>
-            {state.ok && <span className="text-sm text-emerald-700">✓ Saved</span>}
+            {state.ok && <span className="text-sm text-emerald-700">{common.saved}</span>}
           </div>
           {test && (
             <button
               type="button"
               disabled={deleting}
               onClick={() => {
-                if (confirm("Delete this test and all of its submissions? This cannot be undone.")) {
+                if (confirm(t.deleteConfirm)) {
                   startDelete(() => deleteTest(test.id));
                 }
               }}
               className={cx(ui.btn, ui.btnDanger)}
             >
-              Delete test
+              {t.deleteTest}
             </button>
           )}
         </div>
       </form>
 
       <aside className="space-y-6">
-        {classroomMode && listeningAudio.length > 0 && <ClassroomAudio urls={listeningAudio} />}
-        <MediaUploader />
-        <FormatGuide />
+        {classroomMode && listeningAudio.length > 0 && <ClassroomAudio urls={listeningAudio} t={t} />}
+        <MediaUploader t={t} direct={directUpload} />
+        <FormatGuide title={t.jsonReference} />
       </aside>
     </div>
   );
 }
 
 /** Player for the teacher's computer, connected to the classroom speakers. */
-function ClassroomAudio({ urls }: { urls: string[] }) {
+function ClassroomAudio({ urls, t }: { urls: string[]; t: Messages["editor"] }) {
   return (
     <section className={cx(ui.card, "p-5")}>
-      <h2 className="text-sm font-semibold text-slate-900">Classroom audio</h2>
-      <p className="mt-1 text-xs text-slate-500">
-        Play this through the room speakers after the students have pressed Start Listening.
-      </p>
+      <h2 className="text-sm font-semibold text-slate-900">{t.classroomAudio}</h2>
+      <p className="mt-1 text-xs text-slate-500">{t.classroomAudioHelp}</p>
       <ol className="mt-3 space-y-3">
         {urls.map((url, i) => (
           <li key={`${url}-${i}`}>
-            {urls.length > 1 && <p className="mb-1 text-xs font-medium text-slate-600">Recording {i + 1}</p>}
+            {urls.length > 1 && <p className="mb-1 text-xs font-medium text-slate-600">{fmt(t.recording, { n: i + 1 })}</p>}
             <audio controls preload="metadata" src={url} className="w-full" />
           </li>
         ))}
@@ -639,7 +636,7 @@ function ClassroomAudio({ urls }: { urls: string[] }) {
   );
 }
 
-function MediaUploader() {
+function MediaUploader({ t, direct }: { t: Messages["editor"]; direct: boolean }) {
   const [uploads, setUploads] = useState<{ name: string; url: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -648,12 +645,29 @@ function MediaUploader() {
     setBusy(true);
     setError(null);
     try {
-      const body = new FormData();
-      body.append("file", file);
-      const res = await fetch("/api/upload", { method: "POST", body });
-      const data = (await res.json()) as { url?: string; error?: string };
-      if (!res.ok || !data.url) throw new Error(data.error ?? "Upload failed");
-      setUploads((u) => [{ name: file.name, url: data.url! }, ...u]);
+      let url: string;
+      if (direct) {
+        // Straight from the browser to Blob storage (no 4.5 MB request limit); served by /api/media/<name>.
+        const ext = extensionOf(file.name);
+        if (!MEDIA_TYPES[ext]) throw new Error(`.${ext || "?"}: ${t.mediaTypes}`);
+        const hex = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, "0")).join("");
+        const name = mediaFileName(file.name, hex);
+        await uploadToBlob(`media/${name}`, file, {
+          access: "public",
+          handleUploadUrl: "/api/upload/blob",
+          contentType: MEDIA_TYPES[ext],
+          multipart: file.size > 8 * 1024 * 1024,
+        });
+        url = `/api/media/${name}`;
+      } else {
+        const body = new FormData();
+        body.append("file", file);
+        const res = await fetch("/api/upload", { method: "POST", body });
+        const data = (await res.json()) as { url?: string; error?: string };
+        if (!res.ok || !data.url) throw new Error(data.error ?? t.uploadFailed);
+        url = data.url;
+      }
+      setUploads((u) => [{ name: file.name, url }, ...u]);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -663,16 +677,16 @@ function MediaUploader() {
 
   return (
     <section className={cx(ui.card, "p-5")}>
-      <h2 className="text-sm font-semibold text-slate-900">Audio & images</h2>
-      <p className="mt-1 text-xs text-slate-500">Upload a file, then paste its URL into audioUrl or imageUrl.</p>
+      <h2 className="text-sm font-semibold text-slate-900">{t.media}</h2>
+      <p className="mt-1 text-xs text-slate-500">{t.mediaHelp}</p>
       <label
         className={cx(
           "mt-4 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500 transition hover:border-indigo-300 hover:bg-indigo-50/40",
           busy && "pointer-events-none opacity-60",
         )}
       >
-        <span className="font-medium text-slate-700">{busy ? "Uploading…" : "Choose a file"}</span>
-        <span className="mt-0.5 text-xs">MP3, WAV, M4A, OGG, PNG, JPG, SVG · max 100 MB</span>
+        <span className="font-medium text-slate-700">{busy ? t.uploading : t.chooseFile}</span>
+        <span className="mt-0.5 text-xs">{t.mediaTypes}</span>
         <input
           type="file"
           accept="audio/*,image/*"
@@ -697,7 +711,7 @@ function MediaUploader() {
                   onClick={() => navigator.clipboard.writeText(u.url)}
                   className="shrink-0 font-semibold text-indigo-600 hover:text-indigo-500"
                 >
-                  Copy
+                  {t.copy}
                 </button>
               </div>
             </li>
@@ -708,7 +722,8 @@ function MediaUploader() {
   );
 }
 
-function FormatGuide() {
+/** Technical JSON notes stay in English (field names are English anyway). */
+function FormatGuide({ title }: { title: string }) {
   const rows: [string, string][] = [
     ["mcq", '{ n, prompt, options: ["…","…"], answer: "B" }'],
     ["tfng / ynng", '{ n, prompt, answer: "TRUE" | "FALSE" | "NOT GIVEN" }'],
@@ -717,7 +732,7 @@ function FormatGuide() {
   ];
   return (
     <section className={cx(ui.card, "p-5 text-sm")}>
-      <h2 className="font-semibold text-slate-900">JSON reference (advanced)</h2>
+      <h2 className="font-semibold text-slate-900">{title}</h2>
       <p className="mt-1 text-xs text-slate-500">
         Each group has <code>type</code>, <code>instructions</code> and <code>questions</code>. Number questions 1–40
         within a section.

@@ -59,6 +59,8 @@ export type ExamProps = {
   answers: Record<string, string>;
   /** "ielts" or "general" (General English course test). */
   format: ExamFormat;
+  /** Short help in the student's interface language on the instructions screen (absent when it is English). */
+  help?: { title: string; text: string; timer: string };
   listening?: ListeningData;
   /** Grammar or Vocabulary section. */
   questions?: QuestionsData;

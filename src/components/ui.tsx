@@ -55,10 +55,12 @@ export function Badge({ tone = "gray", children }: { tone?: keyof typeof BADGE_T
   );
 }
 
-export function StatusBadge({ status }: { status: "in_progress" | "submitted" | "graded" }) {
-  if (status === "in_progress") return <Badge tone="blue">In progress</Badge>;
-  if (status === "submitted") return <Badge tone="amber">Awaiting grading</Badge>;
-  return <Badge tone="green">Graded</Badge>;
+type AttemptStatus = "in_progress" | "submitted" | "graded";
+const STATUS_TONE = { in_progress: "blue", submitted: "amber", graded: "green" } as const;
+
+/** Attempt status; `labels` is messages.common.statuses in the interface language. */
+export function StatusBadge({ status, labels }: { status: AttemptStatus; labels: Record<AttemptStatus, string> }) {
+  return <Badge tone={STATUS_TONE[status]}>{labels[status]}</Badge>;
 }
 
 /** A band score bubble; shows a dash when the band isn't available yet. */

@@ -27,5 +27,5 @@ export async function proxy(request: NextRequest) {
 // /api routes are left out on purpose: they check auth themselves, and running proxy
 // on them would cap upload bodies at 10 MB (proxyClientMaxBodySize).
 export const config = {
-  matcher: ["/", "/login", "/admin/:path*", "/student/:path*", "/exam/:path*"],
+  matcher: ["/", "/login", "/admin/:path*", "/student/:path*", "/exam/:path*", "/account/:path*"],
 };

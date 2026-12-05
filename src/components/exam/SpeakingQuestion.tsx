@@ -94,7 +94,8 @@ export function SpeakingQuestion({
     const s = stream.current;
     if (!s) return;
     const mimeType = pickMimeType();
-    const rec = new MediaRecorder(s, mimeType ? { mimeType } : undefined);
+    // 64 kbps is plenty for speech and keeps a 5-minute answer near 2.4 MB (Vercel accepts 4.5 MB per upload).
+    const rec = new MediaRecorder(s, { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: 64_000 });
     chunks.current = [];
     rec.ondataavailable = (e) => {
       if (e.data.size > 0) chunks.current.push(e.data);

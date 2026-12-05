@@ -12,6 +12,8 @@
 
 # testing
 /coverage
+/test-results/
+/playwright-report/
 
 # next.js
 /.next/
@@ -42,6 +44,7 @@ next-env.d.ts
 
 # local database and uploaded media
 /data/
+/backups/
 
 # design-hook cache
 /.impeccable/hook.cache.json

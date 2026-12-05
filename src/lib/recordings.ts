@@ -1,9 +1,7 @@
 import "server-only";
-import { readdir, unlink } from "node:fs/promises";
-import path from "node:path";
+import { deleteFiles, listFiles } from "./storage";
 
-/** Students' speaking recordings. Private: served only to the student and to staff. */
-export const RECORDINGS_DIR = path.join(process.cwd(), "data", "recordings");
+/** Students' speaking recordings. Private: served only to the student and to staff (see ./storage.ts). */
 
 /** A 10-minute Opus recording is about 5 MB; this leaves room for other codecs. */
 export const MAX_RECORDING_BYTES = 25 * 1024 * 1024;
@@ -28,13 +26,9 @@ export function extensionFor(mime: string): string | null {
 
 /** Delete every recording that belongs to the given attempts (after they are deleted). */
 export async function removeRecordings(attemptIds: number[]): Promise<void> {
-  if (attemptIds.length === 0) return;
-  const ids = new Set(attemptIds);
-  const files = await readdir(RECORDINGS_DIR).catch(() => [] as string[]);
-  await Promise.all(
-    files.map((f) => {
-      const m = RECORDING_NAME.exec(f);
-      return m && ids.has(Number(m[1])) ? unlink(path.join(RECORDINGS_DIR, f)).catch(() => {}) : null;
-    }),
-  );
+  for (const id of new Set(attemptIds)) {
+    // "a12-" matches attempt 12 only (never a120-…); the name check keeps anything unexpected.
+    const files = (await listFiles("recordings", `a${id}-`)).filter((f) => Number(RECORDING_NAME.exec(f)?.[1]) === id);
+    await deleteFiles("recordings", files);
+  }
 }

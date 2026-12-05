@@ -2,15 +2,17 @@ import { count, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ResultCell } from "@/components/results";
-import { cx, EmptyState, formatDate, PageHeader, StatusBadge, ui } from "@/components/ui";
+import { cx, EmptyState, PageHeader, StatusBadge, ui } from "@/components/ui";
 import { db } from "@/db";
 import { attempts, tests, users } from "@/db/schema";
+import { dateFormatter, getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Overview" };
 
 export default async function AdminOverview() {
-  await requireUser(["admin", "teacher"]);
+  const [, m, formatDate] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), dateFormatter()]);
+  const t = m.overview;
 
   const [[students], [testCount], [awaiting], recent] = await Promise.all([
     db.select({ n: count() }).from(users).where(eq(users.role, "student")),
@@ -26,14 +28,14 @@ export default async function AdminOverview() {
   ]);
 
   const stats = [
-    { label: "Students", value: students.n, href: "/admin/users" },
-    { label: "Tests", value: testCount.n, href: "/admin/tests" },
-    { label: "Awaiting grading", value: awaiting.n, href: "/admin/attempts?status=submitted", highlight: awaiting.n > 0 },
+    { label: t.students, value: students.n, href: "/admin/users" },
+    { label: t.tests, value: testCount.n, href: "/admin/tests" },
+    { label: t.awaiting, value: awaiting.n, href: "/admin/attempts?status=submitted", highlight: awaiting.n > 0 },
   ];
 
   return (
     <>
-      <PageHeader title="Overview" description="What's happening in your centre." />
+      <PageHeader title={t.title} description={t.description} />
       <div className="grid gap-4 sm:grid-cols-3">
         {stats.map((s) => (
           <Link
@@ -43,24 +45,24 @@ export default async function AdminOverview() {
           >
             <p className="text-sm text-slate-500">{s.label}</p>
             <p className="mt-1 text-3xl font-bold tracking-tight text-slate-900 tabular-nums">{s.value}</p>
-            <p className="mt-3 text-xs font-medium text-indigo-600 opacity-0 transition group-hover:opacity-100">Open →</p>
+            <p className="mt-3 text-xs font-medium text-indigo-600 opacity-0 transition group-hover:opacity-100">{m.common.open}</p>
           </Link>
         ))}
       </div>
 
-      <h2 className="mt-12 mb-4 text-lg font-semibold text-slate-900">Recent activity</h2>
+      <h2 className="mt-12 mb-4 text-lg font-semibold text-slate-900">{t.recent}</h2>
       {recent.length === 0 ? (
-        <EmptyState title="No submissions yet" description="When students take tests, they'll show up here." />
+        <EmptyState title={t.emptyTitle} description={t.emptyDesc} />
       ) : (
         <div className={cx(ui.card, "overflow-x-auto")}>
           <table className="w-full">
             <thead className="border-b border-slate-100 bg-slate-50/70">
               <tr>
-                <th className={ui.th}>Student</th>
-                <th className={ui.th}>Test</th>
-                <th className={ui.th}>Started</th>
-                <th className={cx(ui.th, "text-center")}>Overall</th>
-                <th className={ui.th}>Status</th>
+                <th className={ui.th}>{m.common.student}</th>
+                <th className={ui.th}>{m.common.test}</th>
+                <th className={ui.th}>{m.common.started}</th>
+                <th className={cx(ui.th, "text-center")}>{m.common.overall}</th>
+                <th className={ui.th}>{m.common.status}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -77,7 +79,7 @@ export default async function AdminOverview() {
                     <ResultCell attempt={a} content={content} />
                   </td>
                   <td className={ui.td}>
-                    <StatusBadge status={a.status} />
+                    <StatusBadge status={a.status} labels={m.common.statuses} />
                   </td>
                 </tr>
               ))}

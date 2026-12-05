@@ -2,21 +2,22 @@ import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AnswerReview, ScoreCards, SpeakingReview, WritingReview } from "@/components/results";
-import { BackLink, formatDate, PageHeader, StatusBadge } from "@/components/ui";
+import { BackLink, PageHeader, StatusBadge } from "@/components/ui";
 import { db } from "@/db";
 import { users } from "@/db/schema";
+import { fmt } from "@/i18n";
+import { dateFormatter, getMessages } from "@/i18n/server";
 import { loadAttemptWithTest } from "@/lib/attempts";
 import { requireUser } from "@/lib/auth";
 import { isGeneral, markSection, writingRubric } from "@/lib/scoring";
 import { QUESTION_SECTIONS } from "@/lib/test-schema";
-
-const capitalize = (s: string) => s[0].toUpperCase() + s.slice(1);
 import { DeleteAttemptButton, GradeForm } from "./GradeForm";
 
 export const metadata: Metadata = { title: "Submission" };
 
 export default async function AttemptPage({ params }: PageProps<"/admin/attempts/[attemptId]">) {
-  await requireUser(["admin", "teacher"]);
+  const [, msg, formatDate] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), dateFormatter()]);
+  const t = msg.attempt;
   const { attemptId } = await params;
   const row = await loadAttemptWithTest(Number(attemptId));
   if (!row) notFound();
@@ -31,14 +32,18 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
 
   return (
     <>
-      <BackLink href="/admin/attempts">Submissions</BackLink>
+      <BackLink href="/admin/attempts">{msg.nav.submissions}</BackLink>
       <PageHeader
-        title={student?.name ?? "Student"}
-        description={`${test.title} · ${student?.email ?? ""} · submitted ${formatDate(attempt.submittedAt)}`}
+        title={student?.name ?? t.studentFallback}
+        description={fmt(t.description, {
+          test: test.title,
+          email: student?.email ?? "",
+          date: formatDate(attempt.submittedAt),
+        })}
         actions={
           <>
-            <StatusBadge status={attempt.status} />
-            <DeleteAttemptButton attemptId={attempt.id} />
+            <StatusBadge status={attempt.status} labels={msg.common.statuses} />
+            <DeleteAttemptButton attemptId={attempt.id} label={msg.common.delete} confirmText={t.deleteConfirm} />
           </>
         }
       />
@@ -49,17 +54,17 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
           <WritingReview content={test.content} attempt={attempt} showScores={false} />
           <SpeakingReview content={test.content} attempt={attempt} />
           {marked.map((m) => (
-            <AnswerReview key={m.section} title={`${capitalize(m.section)} answers`} marked={m.marked} />
+            <AnswerReview key={m.section} title={fmt(t.answers, { section: msg.common.sections[m.section] })} marked={m.marked} />
           ))}
         </div>
         <div>
           {attempt.status === "in_progress" ? (
             <p className="rounded-xl bg-indigo-50 px-4 py-3 text-sm text-indigo-800 ring-1 ring-indigo-200">
-              The student is still taking this test. You can grade it once it is submitted.
+              {t.inProgress}
             </p>
           ) : !test.content.writing && !test.content.speaking ? (
             <p className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800 ring-1 ring-emerald-200">
-              This test has no Writing or Speaking on the computer, so it was scored automatically. Nothing to grade.
+              {t.autoScored}
             </p>
           ) : (
             <GradeForm
@@ -69,6 +74,7 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
               feedback={attempt.feedback}
               speakingBand={attempt.speakingBand}
               rubric={general && test.content.writing ? writingRubric(test.content) : undefined}
+              t={{ ...msg.grade, saving: msg.common.saving }}
             />
           )}
         </div>

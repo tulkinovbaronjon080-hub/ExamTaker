@@ -1,0 +1,11 @@
+# Never upload these with `vercel deploy`: local database, recordings, secrets, build and test output.
+/data
+/backups
+.env*
+/.next
+/node_modules
+/coverage
+/test-results
+/playwright-report
+/.impeccable
+*.tsbuildinfo

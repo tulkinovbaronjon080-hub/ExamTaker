@@ -3,14 +3,15 @@
 import { useActionState } from "react";
 import { login, type LoginState } from "@/app/actions/auth";
 import { cx, ui } from "@/components/ui";
+import type { Messages } from "@/i18n";
 
-export function LoginForm() {
+export function LoginForm({ t }: { t: Messages["login"] }) {
   const [state, action, pending] = useActionState<LoginState, FormData>(login, {});
   return (
     <form action={action} className="mt-8 space-y-5">
       <div>
         <label htmlFor="email" className={ui.label}>
-          Email
+          {t.email}
         </label>
         <input
           id="email"
@@ -25,7 +26,7 @@ export function LoginForm() {
       </div>
       <div>
         <label htmlFor="password" className={ui.label}>
-          Password
+          {t.password}
         </label>
         <input
           id="password"
@@ -42,11 +43,11 @@ export function LoginForm() {
         </p>
       )}
       <button type="submit" disabled={pending} className={cx(ui.btn, ui.btnPrimary, "w-full py-2.5")}>
-        {pending ? "Signing in…" : "Sign in"}
+        {pending ? t.signingIn : t.signIn}
       </button>
       {process.env.NODE_ENV !== "production" && (
         <div className="rounded-lg bg-slate-100 px-3 py-2.5 text-xs leading-relaxed text-slate-600">
-          <p className="font-semibold text-slate-700">Demo accounts</p>
+          <p className="font-semibold text-slate-700">{t.demoAccounts}</p>
           <p>admin@ielts.local / admin123</p>
           <p>teacher@ielts.local / teacher123</p>
           <p>student@ielts.local / student123</p>

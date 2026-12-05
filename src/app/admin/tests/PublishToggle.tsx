@@ -3,7 +3,16 @@
 import { useTransition } from "react";
 import { togglePublished } from "../actions";
 
-export function PublishToggle({ testId, published }: { testId: number; published: boolean }) {
+export function PublishToggle({
+  testId,
+  published,
+  labels,
+}: {
+  testId: number;
+  published: boolean;
+  /** "Published" / "Draft" in the interface language. */
+  labels: { on: string; off: string };
+}) {
   const [pending, start] = useTransition();
   return (
     <button
@@ -21,7 +30,7 @@ export function PublishToggle({ testId, published }: { testId: number; published
           className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-all ${published ? "left-4.5" : "left-0.5"}`}
         />
       </span>
-      <span className={published ? "text-emerald-700" : "text-slate-500"}>{published ? "Published" : "Draft"}</span>
+      <span className={published ? "text-emerald-700" : "text-slate-500"}>{published ? labels.on : labels.off}</span>
     </button>
   );
 }

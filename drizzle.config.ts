@@ -1,10 +1,9 @@
 import { defineConfig } from "drizzle-kit";
+import { databaseConfig } from "./src/db/connection";
 
 export default defineConfig({
   schema: "./src/db/schema.ts",
   out: "./drizzle",
   dialect: "turso",
-  dbCredentials: {
-    url: process.env.DATABASE_URL ?? "file:./data/ielts.db",
-  },
+  dbCredentials: databaseConfig(),
 });

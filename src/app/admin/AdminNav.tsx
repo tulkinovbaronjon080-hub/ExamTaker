@@ -2,21 +2,18 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { Messages } from "@/i18n";
 
 const LINKS = [
-  { href: "/admin", label: "Overview", icon: "◧" },
-  { href: "/admin/tests", label: "Tests", icon: "▤" },
-  { href: "/admin/attempts", label: "Submissions", icon: "✎" },
-  { href: "/admin/users", label: "Users", icon: "◉" },
+  { href: "/admin", key: "overview", icon: "◧" },
+  { href: "/admin/tests", key: "tests", icon: "▤" },
+  { href: "/admin/attempts", key: "submissions", icon: "✎" },
+  { href: "/admin/users", key: "users", icon: "◉" },
 ] as const;
 
-/** Highlights the current page. usePathname() is runtime data, so render inside <Suspense>. */
-export function AdminNav() {
-  return <NavLinks pathname={usePathname()} />;
-}
-
-/** Same links without a highlighted item: the prerendered fallback. */
-export function NavLinks({ pathname }: { pathname: string | null }) {
+/** Staff navigation in the interface language. usePathname() is runtime data, so render inside <Suspense>. */
+export function AdminNav({ labels }: { labels: Messages["nav"] }) {
+  const pathname = usePathname();
   return (
     <nav className="flex gap-1 lg:flex-col">
       {LINKS.map((l) => {
@@ -33,10 +30,24 @@ export function NavLinks({ pathname }: { pathname: string | null }) {
             <span aria-hidden className="w-4 text-center opacity-70">
               {l.icon}
             </span>
-            {l.label}
+            {labels[l.key]}
           </Link>
         );
       })}
     </nav>
+  );
+}
+
+/** Placeholder while the language is being read. */
+export function NavSkeleton() {
+  return (
+    <div aria-hidden className="flex gap-1 lg:flex-col">
+      {LINKS.map((l) => (
+        <span key={l.href} className="flex items-center gap-3 rounded-lg px-3 py-2">
+          <span className="w-4 text-center text-sm text-slate-600">{l.icon}</span>
+          <span className="h-3 w-20 animate-pulse rounded bg-white/10" />
+        </span>
+      ))}
+    </div>
   );
 }

@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { ExamShell } from "@/components/exam/ExamShell";
 import type { ExamProps } from "@/components/exam/types";
 import { availableSections, loadAttemptWithTest, SECTION_PREFIX, sectionDeadline, serverNow, syncExpiredSections } from "@/lib/attempts";
+import { getLocale, getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { stripAnswers } from "@/lib/test-schema";
 
@@ -41,6 +42,13 @@ export default async function ExamPage({ params }: PageProps<"/exam/[attemptId]"
     answers,
     format: content.format ?? "ielts",
   };
+
+  // The exam stays in English; before it starts, add a short help line in the student's own language.
+  if (!props.deadline && (await getLocale()) !== "en") {
+    const h = (await getMessages()).examHelp;
+    const classroom = section === "listening" && (content.listening?.classroomMode || !hasListeningAudio(content));
+    props.help = { title: h.title, text: classroom ? h.listeningClassroom : h[section], timer: h.timer };
+  }
 
   if ((section === "grammar" || section === "vocabulary") && content[section]) {
     props.questions = {
@@ -84,4 +92,9 @@ export default async function ExamPage({ params }: PageProps<"/exam/[attemptId]"
 
   // Fresh client state for each section, and again when the instructions screen gives way to the timed test.
   return <ExamShell key={`${attempt.id}-${section}-${props.deadline ? "live" : "intro"}`} {...props} />;
+}
+
+function hasListeningAudio(content: { listening?: { audioUrl?: string; parts: { audioUrl?: string }[] } }) {
+  const l = content.listening;
+  return Boolean(l && (l.audioUrl || l.parts.some((p) => p.audioUrl)));
 }

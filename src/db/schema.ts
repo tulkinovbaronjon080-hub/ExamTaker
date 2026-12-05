@@ -17,6 +17,11 @@ export const users = sqliteTable("users", {
   email: text("email").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
   role: text("role", { enum: ROLES }).notNull().default("student"),
+  // Set when someone else chose the password (demo seed, admin create/reset):
+  // the user must pick their own before using the site.
+  // Nullable on purpose (null = false): adding it to an existing database is then a plain
+  // ADD COLUMN, with no table rebuild.
+  mustChangePassword: integer("must_change_password", { mode: "boolean" }).default(false),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),
