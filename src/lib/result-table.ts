@@ -10,6 +10,8 @@ import { dayIn, startOfDay } from "./time";
 export type ResultFilters = {
   status: AttemptStatus | null;
   testId: number | null;
+  /** Students of this group only. */
+  group: string | null;
   /** Inclusive, in the platform's time zone: start of the "from" day … end of the "to" day. */
   from: Date | null;
   to: Date | null;
@@ -47,6 +49,7 @@ export function parseResultFilters(params: Params): ResultFilters {
   return {
     status: (ATTEMPT_STATUSES as readonly string[]).includes(status) ? (status as AttemptStatus) : null,
     testId: Number.isInteger(testId) && testId > 0 ? testId : null,
+    group: one(params.group).trim().slice(0, 40) || null,
     from: parseDay(day ?? one(params.from)),
     to: endOfDay(day ?? one(params.to)),
   };
@@ -70,6 +73,7 @@ export function filtersToQuery(f: ResultFilters, overrides: Partial<ResultFilter
   const q = new URLSearchParams();
   if (v.status) q.set("status", v.status);
   if (v.testId) q.set("test", String(v.testId));
+  if (v.group) q.set("group", v.group);
   if (v.from) q.set("from", dayValue(v.from));
   if (v.to) q.set("to", dayValue(v.to));
   const s = q.toString();
@@ -95,7 +99,7 @@ const SECTION_LABEL: Record<string, string> = {
   speaking: "Speaking",
 };
 
-export type ResultRow = { attempt: Attempt; studentName: string; studentLogin: string };
+export type ResultRow = { attempt: Attempt; studentName: string; studentLogin: string; studentGroup?: string | null };
 export type Cell = string | number | Date | null;
 export type Column = { header: string; width: number; kind: "text" | "date" | "number" | "band" | "percent" };
 export type ResultTable = { columns: Column[]; rows: Cell[][] };
@@ -103,17 +107,21 @@ export type ResultTable = { columns: Column[]; rows: Cell[][] };
 const BASE: Column[] = [
   { header: "Student", width: 26, kind: "text" },
   { header: "Student ID / email", width: 28, kind: "text" },
+  { header: "Group", width: 12, kind: "text" },
   { header: "Started", width: 17, kind: "date" },
   { header: "Submitted", width: 17, kind: "date" },
   { header: "Status", width: 17, kind: "text" },
+  { header: "Left the exam page", width: 12, kind: "number" },
 ];
 
 const baseCells = (r: ResultRow): Cell[] => [
   r.studentName,
   r.studentLogin,
+  r.studentGroup ?? null,
   r.attempt.startedAt,
   r.attempt.submittedAt,
   STATUS_LABEL[r.attempt.status],
+  r.attempt.leftCount ?? 0,
 ];
 
 /**

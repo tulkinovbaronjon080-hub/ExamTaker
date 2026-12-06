@@ -11,7 +11,7 @@ import type { Messages } from "@/i18n";
 import { fmt } from "@/i18n/fmt";
 import { AnswerKey } from "./AnswerKey";
 import { ContentEditor, describeIssue } from "./ContentEditor";
-import { deleteTest, saveTest, type SaveTestState } from "../actions";
+import { deleteTest, duplicateTest, saveTest, type SaveTestState } from "../actions";
 
 type Initial = {
   id: number;
@@ -20,7 +20,31 @@ type Initial = {
   published: boolean;
   showAnswers: boolean;
   content: string;
+  rules: Rules;
 };
+
+/** Who may take the test and when, as the form fields hold them. */
+type Rules = {
+  /** "" = no limit. */
+  maxAttempts: string;
+  /** datetime-local values in the platform's time zone ("" = no limit). */
+  opensAt: string;
+  closesAt: string;
+  accessCode: string;
+  /** "101, 102" ("" = every student). */
+  groups: string;
+  shuffleOptions: boolean;
+};
+
+/** A new test: one attempt per student, open to everyone, no dates or code. */
+const NEW_RULES: Rules = { maxAttempts: "1", opensAt: "", closesAt: "", accessCode: "", groups: "", shuffleOptions: false };
+
+/** A code that is easy to read out in a room (no 0/O or 1/I). */
+function randomCode(): string {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  return Array.from(bytes, (b) => chars[b % chars.length]).join("");
+}
 
 const SAMPLE_JSON = JSON.stringify(SAMPLE_TEST, null, 2);
 const SAMPLE_GENERAL_JSON = JSON.stringify(SAMPLE_GENERAL, null, 2);
@@ -81,9 +105,12 @@ export function TestEditor({
   test,
   texts,
   directUpload = false,
+  groupOptions = [],
 }: {
   test?: Initial;
   texts: EditorTexts;
+  /** Student groups that exist, offered as choices. */
+  groupOptions?: string[];
   /** Running on Vercel: media go straight to Blob storage and imports are limited to 4.5 MB. */
   directUpload?: boolean;
 }) {
@@ -96,7 +123,10 @@ export function TestEditor({
   const [published, setPublished] = useState(test?.published ?? false);
   const [showAnswers, setShowAnswers] = useState(test?.showAnswers ?? true);
   const [content, setContent] = useState(test?.content ?? SAMPLE_JSON);
+  const [rules, setRules] = useState<Rules>(test?.rules ?? NEW_RULES);
+  const setRule = <K extends keyof Rules>(key: K, value: Rules[K]) => setRules((r) => ({ ...r, [key]: value }));
   const [deleting, startDelete] = useTransition();
+  const [copying, startCopy] = useTransition();
 
   // Live validation as the teacher types.
   const check = useMemo(() => {
@@ -460,6 +490,136 @@ export function TestEditor({
           )}
         </section>
 
+        {/* Who may take the test, when, and how often. */}
+        <section className={cx(ui.card, "space-y-5 p-6")} aria-labelledby="rules-title">
+          <div>
+            <h2 id="rules-title" className="text-sm font-semibold text-slate-900">
+              {t.rulesTitle}
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">{t.rulesHelp}</p>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <label htmlFor="maxAttempts" className={ui.label}>
+                {t.maxAttempts}
+              </label>
+              <input
+                id="maxAttempts"
+                name="maxAttempts"
+                type="number"
+                min={1}
+                max={100}
+                value={rules.maxAttempts}
+                onChange={(e) => setRule("maxAttempts", e.target.value)}
+                placeholder={t.unlimited}
+                className={ui.input}
+              />
+              <p className="mt-1 text-xs text-slate-500">{t.maxAttemptsHelp}</p>
+            </div>
+            <div>
+              <label htmlFor="opensAt" className={ui.label}>
+                {t.opensAt}
+              </label>
+              <input
+                id="opensAt"
+                name="opensAt"
+                type="datetime-local"
+                value={rules.opensAt}
+                onChange={(e) => setRule("opensAt", e.target.value)}
+                className={ui.input}
+              />
+            </div>
+            <div>
+              <label htmlFor="closesAt" className={ui.label}>
+                {t.closesAt}
+              </label>
+              <input
+                id="closesAt"
+                name="closesAt"
+                type="datetime-local"
+                value={rules.closesAt}
+                onChange={(e) => setRule("closesAt", e.target.value)}
+                className={ui.input}
+              />
+            </div>
+          </div>
+          <p className="-mt-2 text-xs text-slate-500">{t.windowHelp}</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="accessCode" className={ui.label}>
+                {t.accessCode} <span className="font-normal text-slate-400">{common.optional}</span>
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="accessCode"
+                  name="accessCode"
+                  maxLength={40}
+                  autoComplete="off"
+                  value={rules.accessCode}
+                  onChange={(e) => setRule("accessCode", e.target.value.toUpperCase())}
+                  className={cx(ui.input, "font-mono tracking-widest")}
+                />
+                <button type="button" onClick={() => setRule("accessCode", randomCode())} className={cx(ui.btn, ui.btnSecondary, "shrink-0")}>
+                  {t.generateCode}
+                </button>
+              </div>
+              <p className="mt-1 text-xs text-slate-500">{t.accessCodeHelp}</p>
+            </div>
+            <div>
+              <label htmlFor="groups" className={ui.label}>
+                {t.groups} <span className="font-normal text-slate-400">{common.optional}</span>
+              </label>
+              <input
+                id="groups"
+                name="groups"
+                value={rules.groups}
+                onChange={(e) => setRule("groups", e.target.value)}
+                placeholder={t.groupsPlaceholder}
+                className={ui.input}
+              />
+              {groupOptions.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {groupOptions.map((g) => {
+                    const chosen = rules.groups.split(/[,;]/).map((x) => x.trim().toLowerCase()).includes(g.toLowerCase());
+                    return (
+                      <button
+                        key={g}
+                        type="button"
+                        aria-pressed={chosen}
+                        onClick={() => {
+                          const list = rules.groups.split(/[,;]/).map((x) => x.trim()).filter(Boolean);
+                          const next = chosen ? list.filter((x) => x.toLowerCase() !== g.toLowerCase()) : [...list, g];
+                          setRule("groups", next.join(", "));
+                        }}
+                        className={cx(
+                          "rounded-full px-2.5 py-1 text-xs font-medium ring-1 transition",
+                          chosen ? "bg-indigo-600 text-white ring-indigo-600" : "bg-white text-slate-600 ring-slate-200 hover:bg-slate-50",
+                        )}
+                      >
+                        {g}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <p className="mt-1 text-xs text-slate-500">{t.groupsHelp}</p>
+            </div>
+          </div>
+          <label className="flex items-start gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              name="shuffleOptions"
+              checked={rules.shuffleOptions}
+              onChange={(e) => setRule("shuffleOptions", e.target.checked)}
+              className="mt-0.5 size-4 accent-indigo-600"
+            />
+            <span>
+              <span className="font-medium text-slate-900">{t.shuffleOptions}</span>
+              <span className="block text-xs text-slate-500">{t.shuffleOptionsHelp}</span>
+            </span>
+          </label>
+        </section>
+
         <section className={cx(ui.card, "overflow-hidden")}>
           <div className="p-6">
             <h2 className="text-sm font-semibold text-slate-900">{t.importTitle}</h2>
@@ -608,18 +768,29 @@ export function TestEditor({
             {state.ok && <span className="text-sm text-emerald-700">{common.saved}</span>}
           </div>
           {test && (
-            <button
-              type="button"
-              disabled={deleting}
-              onClick={() => {
-                if (confirm(t.deleteConfirm)) {
-                  startDelete(() => deleteTest(test.id));
-                }
-              }}
-              className={cx(ui.btn, ui.btnDanger)}
-            >
-              {t.deleteTest}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={copying}
+                onClick={() => startCopy(() => duplicateTest(test.id))}
+                className={cx(ui.btn, ui.btnSecondary)}
+                title={t.duplicateHelp}
+              >
+                {copying ? common.saving : t.duplicate}
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => {
+                  if (confirm(t.deleteConfirm)) {
+                    startDelete(() => deleteTest(test.id));
+                  }
+                }}
+                className={cx(ui.btn, ui.btnDanger)}
+              >
+                {t.deleteTest}
+              </button>
+            </div>
           )}
         </div>
       </form>

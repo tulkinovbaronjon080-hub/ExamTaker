@@ -7,7 +7,9 @@ import type { Messages } from "@/i18n";
 const LINKS = [
   { href: "/admin", key: "overview", icon: "◧" },
   { href: "/admin/tests", key: "tests", icon: "▤" },
+  { href: "/admin/live", key: "live", icon: "●" },
   { href: "/admin/attempts", key: "submissions", icon: "✎" },
+  { href: "/admin/stats", key: "stats", icon: "▥" },
   { href: "/admin/users", key: "users", icon: "◉" },
 ] as const;
 

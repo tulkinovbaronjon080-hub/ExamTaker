@@ -6,7 +6,8 @@ import type { Role } from "@/db/schema";
 export const SESSION_COOKIE = "ielts_session";
 export const SESSION_MAX_AGE = 60 * 60 * 24 * 7; // 7 days
 
-export type SessionPayload = { uid: number; role: Role };
+/** sid: students only — which sign-in this is, so a newer sign-in elsewhere replaces it. */
+export type SessionPayload = { uid: number; role: Role; sid?: string };
 
 function getSecret(): Uint8Array {
   const secret = process.env.AUTH_SECRET;
@@ -20,7 +21,7 @@ function getSecret(): Uint8Array {
 }
 
 export async function signSession(payload: SessionPayload): Promise<string> {
-  return new SignJWT({ role: payload.role })
+  return new SignJWT(payload.sid ? { role: payload.role, sid: payload.sid } : { role: payload.role })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(String(payload.uid))
     .setIssuedAt()
@@ -35,7 +36,8 @@ export async function verifySession(token: string | undefined): Promise<SessionP
     const uid = Number(payload.sub);
     const role = payload.role as Role;
     if (!Number.isInteger(uid) || !["admin", "teacher", "student"].includes(role)) return null;
-    return { uid, role };
+    const sid = typeof payload.sid === "string" ? payload.sid : undefined;
+    return { uid, role, sid };
   } catch {
     return null;
   }

@@ -59,6 +59,9 @@ export const uz: Messages = {
     invalid: "Talaba ID (yoki email) va parolni kiriting.",
     incorrect: "Talaba ID / email yoki parol noto‘g‘ri.",
     loginPlaceholder: "masalan, 2210345",
+    locked: "Parol ko‘p marta noto‘g‘ri kiritildi. {n} daqiqadan keyin urinib ko‘ring yoki o‘qituvchingizdan parolni tiklashni so‘rang.",
+    signedInElsewhere: "Hisobingiz boshqa kompyuterda ochilgani uchun bu yerdan chiqarildingiz.",
+    sessionEnded: "Sessiya tugadi. Qaytadan kiring.",
   },
 
   account: {
@@ -80,7 +83,7 @@ export const uz: Messages = {
     errWrongCurrent: "Hozirgi parol noto‘g‘ri.",
   },
 
-  nav: { overview: "Umumiy ko‘rinish", tests: "Testlar", submissions: "Topshirilganlar", users: "Foydalanuvchilar" },
+  nav: { overview: "Umumiy ko‘rinish", tests: "Testlar", submissions: "Topshirilganlar", users: "Foydalanuvchilar", live: "Jonli kuzatuv", stats: "Statistika" },
 
   overview: {
     title: "Umumiy ko‘rinish",
@@ -111,6 +114,7 @@ export const uz: Messages = {
     newTitle: "Yangi test",
     newDesc: "Testni Word yoki PDF fayl sifatida yuklang, har bir bo‘lim vaqtini belgilang va saqlang.",
     editDesc: "Testni tahrirlash. O‘zgarishlar yangi urinishlar va baholashga ta’sir qiladi.",
+    copySuffix: "(nusxa)",
   },
 
   editor: {
@@ -190,6 +194,27 @@ export const uz: Messages = {
     tooLargeOnline:
       "Fayl 4,5 MB dan katta — onlayn server importda shundan kattasini qabul qilmaydi. Uni .docx qilib saqlang yoki skanerlangan PDF ni kichikroq fayllarga bo‘ling.",
     uploadFailed: "Yuklab bo‘lmadi",
+    rulesTitle: "Talabalar uchun qoidalar",
+    rulesHelp: "Testni kim, qachon va necha marta topshira oladi. Xodimlar uni sinab ko‘rish uchun har doim ocha oladi.",
+    maxAttempts: "Har bir talabaga urinishlar",
+    unlimited: "Cheklovsiz",
+    maxAttemptsHelp: "Bo‘sh = cheklovsiz. Bitta talabaga uning ishidan qayta topshirishga ruxsat berish mumkin.",
+    opensAt: "Ochiladi",
+    closesAt: "Yopiladi",
+    windowHelp: "Platforma vaqti (Toshkent). Bo‘sh qoldirilsa test ochiq turadi. Yopilishdan oldin boshlagan talaba testni tugata oladi.",
+    accessCode: "Kirish kodi",
+    generateCode: "Yangi kod",
+    accessCodeHelp: "Talabalar boshlash uchun shu kodni yozadi. Imtihon boshlanganda doskaga yozing.",
+    groups: "Guruhlar",
+    groupsPlaceholder: "masalan, 101, 102",
+    groupsHelp: "Testni faqat shu guruhlar talabalari ko‘radi. Bo‘sh = barcha talabalar.",
+    shuffleOptions: "Javob variantlarini aralashtirish",
+    shuffleOptionsHelp: "Har bir talaba variantli savollarda javoblarni boshqa tartibda va harflarsiz ko‘radi — yonidagi bilan solishtira olmaydi.",
+    errMaxAttempts: "Urinishlar soni 1 dan 100 gacha butun son bo‘lishi kerak (yoki bo‘sh).",
+    errDateTime: "Ochilish va yopilish sanasi hamda vaqtini tekshiring.",
+    errWindow: "Test ochilgandan keyin yopilishi kerak.",
+    duplicate: "Nusxa olish",
+    duplicateHelp: "Xuddi shu savollar bilan yangi (e’lon qilinmagan) test — oxirgi saqlangan holatdan.",
   },
 
   builder: {
@@ -294,6 +319,51 @@ export const uz: Messages = {
     },
   },
 
+  live: {
+    title: "Jonli kuzatuv",
+    description: "Hozir test topshirayotgan talabalar. Sahifa har 15 soniyada o‘zi yangilanadi.",
+    allTests: "Barcha testlar",
+    taking: "Hozir {n} kishi topshiryapti",
+    finishedToday: "Bugun {n} kishi tugatdi",
+    refreshNote: "Har 15 soniyada yangilanadi.",
+    emptyTitle: "Hozir hech kim test topshirmayapti",
+    emptyDesc: "Talabalar testni boshlashi bilan shu yerda ko‘rinadi.",
+    section: "Bo‘lim",
+    timeLeft: "Qolgan vaqt",
+    lastSaved: "Oxirgi saqlash",
+    leftPage: "Chiqishlar",
+    instructions: "Ko‘rsatmani o‘qiyapti",
+    timeOver: "Vaqt tugadi",
+    secondsAgo: "{n} soniya oldin",
+    minutesAgo: "{n} daqiqa oldin",
+    quietHelp: "Sariq qator: 3 daqiqadan beri hech narsa saqlanmagan — internet uzilgan yoki talaba ishlamayotgan bo‘lishi mumkin. Shu paytgacha yozgan javoblari saqlangan.",
+  },
+
+  stats: {
+    title: "Statistika",
+    description: "Test qanday o‘tdi: bo‘limlar bo‘yicha ballar va har bir savolga necha talaba to‘g‘ri javob bergani.",
+    emptyTitle: "Hali tugatilgan urinishlar yo‘q",
+    emptyDesc: "Talabalar testni tugatgach statistika shu yerda chiqadi.",
+    scores: "Ballar ({n} talaba)",
+    part: "Bo‘lim",
+    average: "O‘rtacha",
+    lowest: "Eng past",
+    highest: "Eng yuqori",
+    scored: "Baholangan",
+    total: "Jami",
+    band: "band",
+    scoredHelp: "Writing va Speaking siz baholaganingizdan keyin hisoblanadi.",
+    hardest: "Eng qiyin savollar",
+    hardestHelp: "Bularga talabalarning {n}% dan kami to‘g‘ri javob bergan — darsda qayta ko‘rib chiqishga arziydi.",
+    questionShort: "{n}-savol",
+    questions: "Barcha savollar",
+    question: "№",
+    answer: "To‘g‘ri javob",
+    correct: "To‘g‘ri",
+    blank: "Bo‘sh qoldirgan",
+    rate: "To‘g‘ri, %",
+  },
+
   answerKey: {
     title: "Javoblar kaliti",
     answered: "{done} / {total} ta javob bor",
@@ -324,6 +394,10 @@ export const uz: Messages = {
     dayExport: "Excel’ni yuklab olish",
     ungraded: "Bulardan {n} tasi hali baholanmagan, shuning uchun ularning Writing/Speaking ballari yo‘q.",
     showUngraded: "Ko‘rsatish",
+    group: "Guruh",
+    allGroups: "Barcha guruhlar",
+    leftPage: "Imtihon sahifasidan {n} marta chiqqan",
+    retakeGiven: "Qayta topshirishga ruxsat berilgan",
   },
 
   attempt: {
@@ -333,6 +407,10 @@ export const uz: Messages = {
     inProgress: "Talaba hali testni topshirmoqda. Topshirgandan keyin baholashingiz mumkin.",
     autoScored: "Bu testda kompyuterda Writing yoki Speaking yo‘q, shuning uchun u avtomatik baholandi. Baholash shart emas.",
     deleteConfirm: "Bu topshiriq o‘chirilsinmi? Talaba testni qaytadan topshira oladi.",
+    leftPage: "Talaba bo‘lim davomida imtihon sahifasidan {n} marta chiqqan (boshqa tab yoki dasturga o‘tgan).",
+    retakeGiven: "Talaba bu testni qayta topshira oladi: bu urinish cheklovga hisoblanmaydi.",
+    retakeAllow: "Qayta topshirishga ruxsat",
+    retakeUndo: "Ruxsatni bekor qilish",
   },
 
   grade: {
@@ -408,6 +486,14 @@ export const uz: Messages = {
     bulkErrors: "Bu qatorlarni o‘qib bo‘lmadi: {lines}",
     bulkDuplicates: "Bir necha marta yozilgan (bir marta qo‘shildi): {ids}",
     bulkEmpty: "Talabalar topilmadi. Har qatorga bittadan yozing: talaba ID va to‘liq ism.",
+    group: "Guruh",
+    groupPlaceholder: "masalan, 101",
+    bulkGroupHelp: "Ro‘yxatdagi hammasi shu guruhga qo‘shiladi (hisobi bor talabalar ham shu guruhga o‘tkaziladi).",
+    groupFor: "{name} guruhi",
+    changeGroup: "Guruh",
+    allGroups: "Hammasi",
+    noGroup: "Guruhsiz",
+    lockedOut: "Noto‘g‘ri parollar sabab bloklangan — hoziroq ochish uchun parolni tiklang",
   },
 
   student: {
@@ -426,6 +512,16 @@ export const uz: Messages = {
     myResults: "Mening natijalarim",
     noResultsTitle: "Hali natija yo‘q",
     noResultsDesc: "Testni tugatsangiz, natijangiz shu yerda chiqadi.",
+    notAvailable: "Bu test siz uchun mavjud emas.",
+    opensAt: "{time} da ochiladi",
+    closesAt: "{time} gacha ochiq",
+    closed: "Bu test yopilgan.",
+    usedUp: "Siz bu testni allaqachon topshirgansiz.",
+    attemptsLeft: "Qolgan urinishlar: {n}",
+    wrongCode: "Kirish kodi noto‘g‘ri. Kodni o‘qituvchingizdan so‘rang.",
+    starting: "Boshlanmoqda…",
+    code: "Kirish kodi",
+    codePlaceholder: "O‘qituvchidan oling",
   },
 
   results: {

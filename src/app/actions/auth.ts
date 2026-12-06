@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
-import { users } from "@/db/schema";
+import { type LoginFailure, loginFailures, users } from "@/db/schema";
 import { fmt, type Messages } from "@/i18n";
 import { getMessages } from "@/i18n/server";
 import { endSession, getCurrentUser, PASSWORD_PAGE, startSession } from "@/lib/auth";
@@ -23,16 +23,46 @@ const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 10);
 
 export type LoginState = { error?: string; login?: string };
 
+/** Wrong passwords allowed within the window before the login is locked for a while. */
+const MAX_FAILURES = 5;
+const WINDOW_MS = 15 * 60_000;
+const LOCK_MINUTES = 15;
+
+/** Count a failed sign-in; returns true when this one locks the login. */
+async function recordFailure(login: string, previous: LoginFailure | undefined, now: Date): Promise<boolean> {
+  // A new count starts once the window has passed or an earlier lock has run out.
+  const fresh = !previous || now.getTime() - previous.firstAt.getTime() > WINDOW_MS || previous.lockedUntil != null;
+  const count = fresh ? 1 : previous.count + 1;
+  const lockedUntil = count >= MAX_FAILURES ? new Date(now.getTime() + LOCK_MINUTES * 60_000) : null;
+  const firstAt = fresh ? now : previous.firstAt;
+  await db
+    .insert(loginFailures)
+    .values({ login, count, firstAt, lockedUntil })
+    .onConflictDoUpdate({ target: loginFailures.login, set: { count, firstAt, lockedUntil } });
+  return lockedUntil != null;
+}
+
 export async function login(_prev: LoginState, formData: FormData): Promise<LoginState> {
   const t = (await getMessages()).login;
   const parsed = loginSchema.safeParse({ login: formData.get("login") ?? "", password: formData.get("password") ?? "" });
   const login = String(formData.get("login") ?? "");
   if (!parsed.success) return { error: t.invalid, login };
 
-  const [user] = await db.select().from(users).where(eq(users.login, parsed.data.login)).limit(1);
-  const ok = await bcrypt.compare(parsed.data.password, user?.passwordHash ?? DUMMY_HASH);
-  if (!user || !ok) return { error: t.incorrect, login };
+  const key = parsed.data.login;
+  const now = new Date();
+  const [failure] = await db.select().from(loginFailures).where(eq(loginFailures.login, key)).limit(1);
+  if (failure?.lockedUntil && failure.lockedUntil > now) {
+    return { error: fmt(t.locked, { n: Math.ceil((failure.lockedUntil.getTime() - now.getTime()) / 60_000) }), login };
+  }
 
+  const [user] = await db.select().from(users).where(eq(users.login, key)).limit(1);
+  const ok = await bcrypt.compare(parsed.data.password, user?.passwordHash ?? DUMMY_HASH);
+  if (!user || !ok) {
+    const locked = await recordFailure(key, failure, now);
+    return { error: locked ? fmt(t.locked, { n: LOCK_MINUTES }) : t.incorrect, login };
+  }
+
+  if (failure) await db.delete(loginFailures).where(eq(loginFailures.login, key));
   await startSession(user);
   redirect(user.mustChangePassword ? PASSWORD_PAGE : homeFor(user.role));
 }

@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import { availability, codeMatches, inGroups, optionOrder, parseGroups, type TestRules } from "@/lib/exam-rules";
+
+const rules = (over: Partial<TestRules> = {}): TestRules => ({
+  maxAttempts: null,
+  opensAt: null,
+  closesAt: null,
+  accessCode: null,
+  groups: null,
+  ...over,
+});
+const now = new Date("2026-12-06T05:00:00Z"); // 10:00 in Tashkent
+
+describe("groups", () => {
+  it("reads a list typed by a teacher", () => {
+    expect(parseGroups(" 101, 102;AT-21\n101 ,, ")).toEqual(["101", "102", "AT-21"]);
+    expect(parseGroups("")).toEqual([]);
+  });
+
+  it("matches without case or extra spaces; no groups = everyone", () => {
+    expect(inGroups(null, null)).toBe(true);
+    expect(inGroups([], "101")).toBe(true);
+    expect(inGroups(["AT-21"], " at-21 ")).toBe(true);
+    expect(inGroups(["101"], "102")).toBe(false);
+    expect(inGroups(["101"], null)).toBe(false);
+  });
+});
+
+describe("availability", () => {
+  it("is open with no rules", () => {
+    expect(availability(rules(), null, 5, now)).toEqual({ state: "open", needsCode: false, used: 5, max: null });
+  });
+
+  it("hides tests meant for other groups", () => {
+    expect(availability(rules({ groups: ["101"] }), "102", 0, now).state).toBe("hidden");
+  });
+
+  it("follows the opening times", () => {
+    const window = { opensAt: new Date("2026-12-06T05:30:00Z"), closesAt: new Date("2026-12-06T07:00:00Z") };
+    expect(availability(rules(window), null, 0, now)).toEqual({ state: "upcoming", opensAt: window.opensAt });
+    expect(availability(rules(window), null, 0, new Date("2026-12-06T06:00:00Z")).state).toBe("open");
+    expect(availability(rules(window), null, 0, new Date("2026-12-06T07:00:01Z")).state).toBe("closed");
+  });
+
+  it("stops at the attempt limit and asks for the code", () => {
+    expect(availability(rules({ maxAttempts: 1 }), null, 1, now)).toEqual({ state: "used_up", used: 1, max: 1 });
+    expect(availability(rules({ maxAttempts: 2, accessCode: "K7P2QX" }), null, 1, now)).toEqual({
+      state: "open",
+      needsCode: true,
+      used: 1,
+      max: 2,
+    });
+  });
+});
+
+describe("access code", () => {
+  it("ignores case and spaces but must match", () => {
+    expect(codeMatches(null, "")).toBe(true);
+    expect(codeMatches("K7P2QX", " k7p 2qx ")).toBe(true);
+    expect(codeMatches("K7P2QX", "K7P2QY")).toBe(false);
+    expect(codeMatches("K7P2QX", "")).toBe(false);
+  });
+});
+
+describe("shuffled options", () => {
+  it("is a fixed order of every option for each attempt and question", () => {
+    const order = optionOrder(42, "L3", 4);
+    expect([...order].sort()).toEqual([0, 1, 2, 3]);
+    expect(optionOrder(42, "L3", 4)).toEqual(order);
+  });
+
+  it("differs between students", () => {
+    const orders = new Set(Array.from({ length: 20 }, (_, i) => optionOrder(i, "R14", 4).join("")));
+    expect(orders.size).toBeGreaterThan(5);
+  });
+});

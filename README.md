@@ -63,6 +63,15 @@ lists any line it could not read.
 To add one student, use **Add a user** with the student ID and leave the password
 empty (or type one).
 
+**Groups.** Type a group (e.g. `101`) above the list and everyone in it joins that
+group; students who already have an account move to it. Change one student's
+group with **Group** in the users table, and filter the table by group. Tests can
+be limited to some groups, and results, statistics and the live view can be
+filtered by group.
+
+**Wrong passwords.** After 5 wrong passwords in 15 minutes a login is locked for
+15 minutes (the users table marks it). Resetting the password unlocks it at once.
+
 ### Language
 
 The staff panel, dashboards and results are available in **O‘zbekcha, Русский
@@ -248,16 +257,52 @@ The Speaking instructions screen checks this for you: on an insecure page it
 shows a warning with the address to add, otherwise a **Test microphone** button
 with a level meter, so problems are found before the timer starts.
 
+### Exam day: rules, live view and statistics
+
+Each test has **Rules for students** in the editor:
+
+- **Attempts per student** — 1 for a new test; empty = no limit. On a submission,
+  **Allow another attempt** lets that student take the test once more (the old
+  result stays; click again to take it back).
+- **Opens / Closes** — platform time (Tashkent). Before it opens students see when
+  it will; after it closes the test disappears from their list. A student who
+  started before closing can still finish.
+- **Access code** — students type it to start (case and spaces don't matter).
+  Press **New code** and write it on the board when the exam begins.
+- **Groups** — only these groups see the test (empty = everyone).
+- **Shuffle answer options** — multiple-choice options in a different order for
+  each student, without letters. Answers and marking are unchanged.
+
+Staff can always open a test to try it out. **Make a copy** creates an unpublished
+copy of a test (without dates or code) to make a new variant from.
+
+During the exam:
+
+- **Live** lists everyone taking a test: section, time left, when their answers
+  were last saved (yellow after 3 minutes without a save) and how often they left
+  the exam page. It refreshes every 15 seconds.
+- **Leaving the page** (another tab or program) while the clock runs is counted:
+  the student sees a warning, and the teacher sees the number on the live view,
+  the submission and in Excel. The exam itself goes on.
+- **One computer per student**: signing in on another computer signs the first
+  one out, so one account can't be used on two computers.
+- Answers are saved **every 10 seconds** while a student works, and at once when
+  they leave the page or finish a section.
+
+**Statistics** shows, for a test (and optionally one group), the average, lowest
+and highest score per section and overall, and for every question how many
+students got it right — the hardest ones (under 40%) are listed first.
+
 ## Results in Excel
 
-Staff panel → Submissions: filter by test, dates (From / To) and status, then
-**Export to Excel**. The file has one sheet per test with the student, dates,
-status and the scores of that test's sections (bands for IELTS; points, total
+Staff panel → Submissions: filter by test, group, dates (From / To) and status, then
+**Export to Excel**. The file has one sheet per test with the student, group, dates,
+status, how often they left the exam page, and the scores of that test's sections (bands for IELTS; points, total
 and % for General English). Endpoint: `GET /api/export` with the same filters
-(`?test=3&from=2026-09-01&to=2026-09-30&status=graded`), staff only.
+(`?test=3&group=101&from=2026-09-01&to=2026-09-30&status=graded`), staff only.
 
-**Results for one day:** at the top of Submissions, pick the test (or all tests)
-and the day, then **Download Excel**: everyone who took the test that day, in
+**Results for one day:** at the top of Submissions, pick the test (or all tests),
+the group if you like, and the day, then **Download Excel**: everyone who took the test that day, in
 alphabetical order, in a file named after the day
 (`results-<test>-2026-12-05.xlsx`; endpoint `?day=2026-12-05`). When filtered
 submissions still await grading, the page says how many, so you can finish

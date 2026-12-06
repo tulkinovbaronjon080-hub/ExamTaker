@@ -5,7 +5,8 @@ import type { ExamProps } from "@/components/exam/types";
 import { availableSections, loadAttemptWithTest, SECTION_PREFIX, sectionDeadline, serverNow, syncExpiredSections } from "@/lib/attempts";
 import { getLocale, getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
-import { stripAnswers } from "@/lib/test-schema";
+import { optionOrder } from "@/lib/exam-rules";
+import { groupsOf, QUESTION_SECTIONS, type QuestionSectionKey, stripAnswers } from "@/lib/test-schema";
 
 export const metadata: Metadata = { title: "Exam" };
 
@@ -32,7 +33,7 @@ export default async function ExamPage({ params }: PageProps<"/exam/[attemptId]"
   const props: ExamProps = {
     attemptId: attempt.id,
     testTitle: row.test.title,
-    candidate: { name: user.name, id: user.id },
+    candidate: { name: user.name, id: user.id, login: user.login },
     section,
     sectionNumber: order.indexOf(section) + 1,
     totalSections: order.length,
@@ -40,6 +41,7 @@ export default async function ExamPage({ params }: PageProps<"/exam/[attemptId]"
     deadline: sectionDeadline(attempt, content),
     serverNow: serverNow(),
     answers,
+    leftCount: attempt.leftCount ?? 0,
     format: content.format ?? "ielts",
   };
 
@@ -88,6 +90,16 @@ export default async function ExamPage({ params }: PageProps<"/exam/[attemptId]"
     props.speaking = {
       parts: content.speaking.parts.map((p, i) => ({ ...p, title: p.title || `Part ${i + 1}` })),
     };
+  }
+
+  // Shuffled multiple-choice options: each student gets their own order, the same on every reload.
+  if (row.test.shuffleOptions && (QUESTION_SECTIONS as readonly string[]).includes(section)) {
+    const order: Record<string, number[]> = {};
+    for (const g of groupsOf(content, section as QuestionSectionKey) ?? []) {
+      if (g.type !== "mcq") continue;
+      for (const q of g.questions) order[`${prefix}${q.n}`] = optionOrder(attempt.id, `${prefix}${q.n}`, q.options.length);
+    }
+    props.optionOrder = order;
   }
 
   // Fresh client state for each section, and again when the instructions screen gives way to the timed test.

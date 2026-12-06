@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, ne, or } from "drizzle-orm";
 import { db } from "@/db";
 import { type Attempt, attempts, SECTIONS, type SectionKey, type Test, tests } from "@/db/schema";
 import {
@@ -26,6 +26,12 @@ export const SECTION_PREFIX: Record<SectionKey, string> = {
   writing: "W",
   speaking: "S",
 };
+
+/** Finished attempts that count towards a test's limit (a teacher can allow a retake). */
+export const countsTowardsLimit = and(
+  ne(attempts.status, "in_progress"),
+  or(isNull(attempts.retakeAllowed), eq(attempts.retakeAllowed, false)),
+);
 
 /** Server clock, sent to the browser so its countdown can correct for a wrong local clock. */
 export function serverNow(): number {
@@ -163,6 +169,10 @@ export async function mergeAnswers(
     clean[k] = v.slice(0, maxLen);
   }
   const merged = { ...attempt.answers, ...clean };
-  const [updated] = await db.update(attempts).set({ answers: merged }).where(eq(attempts.id, attempt.id)).returning();
+  const [updated] = await db
+    .update(attempts)
+    .set({ answers: merged, lastSeenAt: new Date() })
+    .where(eq(attempts.id, attempt.id))
+    .returning();
   return { ok: true, attempt: updated };
 }

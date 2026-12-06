@@ -62,7 +62,9 @@ export async function GET(request: Request) {
 
   const buffer = await book.xlsx.writeBuffer();
   const only = filters.testId && byTest.size === 1 ? [...byTest.values()][0].title : "all-tests";
-  const slug = only.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50) || "results";
+  const slugOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50);
+  // "results-assignment-1-group-101-2026-12-06.xlsx" when one group was chosen.
+  const slug = [slugOf(only) || "results", filters.group && `group-${slugOf(filters.group) || "x"}`].filter(Boolean).join("-");
   // A one-day export is named after that day, anything else after today.
   const filename = `results-${slug}-${singleDay(filters) ?? dayValue(new Date())}.xlsx`;
 

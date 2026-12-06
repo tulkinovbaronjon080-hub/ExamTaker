@@ -1,8 +1,9 @@
-import { asc, count, eq } from "drizzle-orm";
+import { and, asc, count, eq, gt, isNotNull, isNull } from "drizzle-orm";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Badge, cx, PageHeader, ui } from "@/components/ui";
 import { db } from "@/db";
-import { attempts, users } from "@/db/schema";
+import { attempts, loginFailures, users } from "@/db/schema";
 import { dateFormatter, getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { CreateUserForm, ImportStudentsForm, UserActions } from "./UserForms";
@@ -14,16 +15,31 @@ export const maxDuration = 120;
 
 const ROLE_TONE = { admin: "red", teacher: "blue", student: "gray" } as const;
 
-export default async function UsersPage() {
+export default async function UsersPage({ searchParams }: PageProps<"/admin/users">) {
   const [me, m, formatDate] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), dateFormatter()]);
   const t = m.users;
   const texts = { users: t, common: m.common };
-  const rows = await db
-    .select({ user: users, attempts: count(attempts.id) })
-    .from(users)
-    .leftJoin(attempts, eq(attempts.userId, users.id))
-    .groupBy(users.id)
-    .orderBy(asc(users.role), asc(users.name));
+  const sp = await searchParams;
+  const groupFilter = typeof sp.group === "string" ? sp.group : "";
+  const [rows, groupRows, locks] = await Promise.all([
+    db
+      .select({ user: users, attempts: count(attempts.id) })
+      .from(users)
+      .leftJoin(attempts, eq(attempts.userId, users.id))
+      .where(
+        groupFilter === "-"
+          ? and(eq(users.role, "student"), isNull(users.groupName))
+          : groupFilter
+            ? eq(users.groupName, groupFilter)
+            : undefined,
+      )
+      .groupBy(users.id)
+      .orderBy(asc(users.role), asc(users.groupName), asc(users.name)),
+    db.selectDistinct({ group: users.groupName }).from(users).where(isNotNull(users.groupName)).orderBy(asc(users.groupName)),
+    db.select().from(loginFailures).where(gt(loginFailures.lockedUntil, new Date())),
+  ]);
+  const groups = groupRows.map((g) => g.group!).filter(Boolean);
+  const locked = new Set(locks.map((l) => l.login));
 
   return (
     <>
@@ -31,6 +47,33 @@ export default async function UsersPage() {
         title={t.title}
         description={me.role === "admin" ? t.descAdmin : t.descTeacher}
       />
+      {/* Suggestions for every group field on the page. */}
+      <datalist id="group-list">
+        {groups.map((g) => (
+          <option key={g} value={g} />
+        ))}
+      </datalist>
+      {groups.length > 0 && (
+        <nav aria-label={t.group} className="mb-5 flex flex-wrap gap-2">
+          {[
+            ["", t.allGroups],
+            ...groups.map((g) => [g, g]),
+            ["-", t.noGroup],
+          ].map(([value, label]) => (
+            <Link
+              key={value || "all"}
+              href={value ? `/admin/users?group=${encodeURIComponent(value)}` : "/admin/users"}
+              aria-current={groupFilter === value ? "page" : undefined}
+              className={cx(
+                "rounded-full px-3.5 py-1.5 text-sm font-medium transition",
+                groupFilter === value ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50",
+              )}
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
+      )}
       <div className="grid gap-8 xl:grid-cols-[1fr_22rem]">
         <div className={cx(ui.card, "overflow-x-auto")}>
           <table className="w-full">
@@ -52,17 +95,23 @@ export default async function UsersPage() {
                       <p className="font-medium text-slate-900">
                         {u.name} {u.id === me.id && <span className="text-xs font-normal text-slate-400">{m.common.you}</span>}
                       </p>
-                      <p className="text-xs text-slate-500">{u.login}</p>
+                      <p className="text-xs text-slate-500">
+                        {u.login}
+                        {u.groupName && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">{u.groupName}</span>}
+                      </p>
                       {u.mustChangePassword && (
                         <p className="mt-1 text-xs text-amber-700">{t.temporary}</p>
                       )}
+                      {locked.has(u.login) && <p className="mt-1 text-xs text-red-700">{t.lockedOut}</p>}
                     </td>
                     <td className={ui.td}>
                       <Badge tone={ROLE_TONE[u.role]}>{m.common.roleShort[u.role]}</Badge>
                     </td>
                     <td className={cx(ui.td, "text-center tabular-nums")}>{n}</td>
                     <td className={cx(ui.td, "whitespace-nowrap text-slate-500")}>{formatDate(u.createdAt)}</td>
-                    <td className={cx(ui.td, "text-right")}>{canManage && <UserActions userId={u.id} name={u.name} texts={texts} />}</td>
+                    <td className={cx(ui.td, "text-right")}>{canManage && (
+                        <UserActions userId={u.id} name={u.name} group={u.groupName} isStudent={u.role === "student"} texts={texts} />
+                      )}</td>
                   </tr>
                 );
               })}

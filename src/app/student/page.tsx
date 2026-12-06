@@ -1,11 +1,12 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { startAttempt } from "@/app/exam/actions";
 import { ScoreCells } from "@/components/results";
 import { cx, EmptyState, PageHeader, StatusBadge, ui } from "@/components/ui";
 import { db } from "@/db";
-import { attempts, tests } from "@/db/schema";
+import { attempts, tests, users } from "@/db/schema";
+import { type Availability, availability } from "@/lib/exam-rules";
+import { StartTestForm } from "./StartTestForm";
 import { fmt } from "@/i18n";
 import { dateFormatter, getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
@@ -27,9 +28,19 @@ export default async function StudentDashboard() {
   const [user, m, formatDate] = await Promise.all([requireUser(), getMessages(), dateFormatter()]);
   const t = m.student;
 
-  const [available, mine] = await Promise.all([
+  const [published, mine, [me]] = await Promise.all([
     db
-      .select({ id: tests.id, title: tests.title, description: tests.description, content: tests.content })
+      .select({
+        id: tests.id,
+        title: tests.title,
+        description: tests.description,
+        content: tests.content,
+        maxAttempts: tests.maxAttempts,
+        opensAt: tests.opensAt,
+        closesAt: tests.closesAt,
+        accessCode: tests.accessCode,
+        groups: tests.groups,
+      })
       .from(tests)
       .where(eq(tests.published, true))
       .orderBy(desc(tests.createdAt)),
@@ -39,9 +50,27 @@ export default async function StudentDashboard() {
       .innerJoin(tests, eq(attempts.testId, tests.id))
       .where(and(eq(attempts.userId, user.id)))
       .orderBy(desc(attempts.startedAt)),
+    db.select({ groupName: users.groupName }).from(users).where(eq(users.id, user.id)),
   ]);
 
   const inProgress = new Map(mine.filter((m) => m.attempt.status === "in_progress").map((m) => [m.attempt.testId, m.attempt.id]));
+  // Finished attempts per test that count towards its limit (a teacher may have allowed a retake).
+  const used = new Map<number, number>();
+  for (const { attempt: a } of mine) {
+    if (a.status !== "in_progress" && !a.retakeAllowed) used.set(a.testId, (used.get(a.testId) ?? 0) + 1);
+  }
+  // Tests for this student's group; closed ones disappear unless an attempt is still running.
+  const available = published
+    .map((test) => ({ test, rule: availability(test, me?.groupName ?? null, used.get(test.id) ?? 0) }))
+    .filter(({ test, rule }) => rule.state !== "hidden" && (rule.state !== "closed" || inProgress.has(test.id)));
+  const blockedReason = (rule: Availability): string | null =>
+    rule.state === "upcoming"
+      ? fmt(t.opensAt, { time: formatDate(rule.opensAt) })
+      : rule.state === "closed"
+        ? t.closed
+        : rule.state === "used_up"
+          ? t.usedUp
+          : null;
   const finished = mine.filter((m) => m.attempt.status !== "in_progress");
   const bands = finished
     .filter((m) => !isGeneral(m.content))
@@ -76,7 +105,7 @@ export default async function StudentDashboard() {
         <EmptyState title={t.noTestsTitle} description={t.noTestsDesc} />
       ) : (
         <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {available.map((test) => {
+          {available.map(({ test, rule }) => {
             const counts = countQuestions(test.content);
             const resumeId = inProgress.get(test.id);
             return (
@@ -93,12 +122,28 @@ export default async function StudentDashboard() {
                     ) : null,
                   )}
                 </ul>
-                <form action={startAttempt} className="mt-6 pt-2">
-                  <input type="hidden" name="testId" value={test.id} />
-                  <button type="submit" className={cx(ui.btn, resumeId ? ui.btnSecondary : ui.btnPrimary, "w-full")}>
-                    {resumeId ? t.continue : t.start}
-                  </button>
-                </form>
+                {(test.closesAt || (rule.state === "open" && rule.max != null)) && (
+                  <p className="mt-3 text-xs text-slate-500">
+                    {test.closesAt && fmt(t.closesAt, { time: formatDate(test.closesAt) })}
+                    {test.closesAt && rule.state === "open" && rule.max != null && " · "}
+                    {rule.state === "open" && rule.max != null && fmt(t.attemptsLeft, { n: rule.max - rule.used })}
+                  </p>
+                )}
+                <div className="mt-auto">
+                  <StartTestForm
+                    testId={test.id}
+                    resume={resumeId != null}
+                    needsCode={rule.state === "open" && rule.needsCode}
+                    blocked={blockedReason(rule)}
+                    t={{
+                      start: t.start,
+                      continue: t.continue,
+                      starting: t.starting,
+                      code: t.code,
+                      codePlaceholder: t.codePlaceholder,
+                    }}
+                  />
+                </div>
               </article>
             );
           })}

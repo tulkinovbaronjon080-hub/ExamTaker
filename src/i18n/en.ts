@@ -60,6 +60,9 @@ export const en = {
     invalid: "Enter your student ID (or email) and password.",
     incorrect: "Incorrect student ID / email or password.",
     loginPlaceholder: "e.g. 2210345",
+    locked: "Too many wrong passwords. Try again in {n} min, or ask your teacher to reset your password.",
+    signedInElsewhere: "You were signed out because your account was opened on another computer.",
+    sessionEnded: "Your session has ended. Please sign in again.",
   },
 
   account: {
@@ -81,7 +84,7 @@ export const en = {
     errWrongCurrent: "Your current password is not correct.",
   },
 
-  nav: { overview: "Overview", tests: "Tests", submissions: "Submissions", users: "Users" },
+  nav: { overview: "Overview", tests: "Tests", submissions: "Submissions", users: "Users", live: "Live", stats: "Statistics" },
 
   overview: {
     title: "Overview",
@@ -112,6 +115,7 @@ export const en = {
     newTitle: "New test",
     newDesc: "Upload your test as a Word or PDF file, set the time for each section, and save.",
     editDesc: "Edit the test. Changes apply to new attempts and to marking.",
+    copySuffix: "(copy)",
   },
 
   editor: {
@@ -192,6 +196,27 @@ export const en = {
     uploadFailed: "Upload failed",
     tooLargeOnline:
       "This file is larger than 4.5 MB, the most the online server accepts for import. Save it as .docx, or split a scanned PDF into smaller files.",
+    rulesTitle: "Rules for students",
+    rulesHelp: "Who can take the test, when, and how many times. Staff can always open it to try it out.",
+    maxAttempts: "Attempts per student",
+    unlimited: "No limit",
+    maxAttemptsHelp: "Empty = no limit. You can let one student try again from their submission.",
+    opensAt: "Opens",
+    closesAt: "Closes",
+    windowHelp: "Platform time (Tashkent). Leave empty to keep the test open. A student who started before it closes can still finish.",
+    accessCode: "Access code",
+    generateCode: "New code",
+    accessCodeHelp: "Students type it to start. Write it on the board when the exam begins.",
+    groups: "Groups",
+    groupsPlaceholder: "e.g. 101, 102",
+    groupsHelp: "Only students of these groups see the test. Empty = every student.",
+    shuffleOptions: "Shuffle answer options",
+    shuffleOptionsHelp: "Each student sees multiple-choice options in a different order, without letters, so neighbours can't compare answers.",
+    errMaxAttempts: "Attempts per student must be a whole number from 1 to 100 (or empty).",
+    errDateTime: "Check the opening and closing date and time.",
+    errWindow: "The test must close after it opens.",
+    duplicate: "Make a copy",
+    duplicateHelp: "A new unpublished test with the same questions (as last saved).",
   },
 
   builder: {
@@ -296,6 +321,51 @@ export const en = {
     },
   },
 
+  live: {
+    title: "Live",
+    description: "Students taking a test right now. The page updates itself every 15 seconds.",
+    allTests: "All tests",
+    taking: "{n} taking a test now",
+    finishedToday: "{n} finished today",
+    refreshNote: "Updates every 15 seconds.",
+    emptyTitle: "No one is taking a test right now",
+    emptyDesc: "Students appear here as soon as they start.",
+    section: "Section",
+    timeLeft: "Time left",
+    lastSaved: "Last saved",
+    leftPage: "Left page",
+    instructions: "Reading instructions",
+    timeOver: "Time is up",
+    secondsAgo: "{n} s ago",
+    minutesAgo: "{n} min ago",
+    quietHelp: "Highlighted: nothing saved for over 3 minutes — the student may have lost the connection or stopped working. Their answers so far are safe.",
+  },
+
+  stats: {
+    title: "Statistics",
+    description: "How a test went: scores per section and how many students got each question right.",
+    emptyTitle: "No finished attempts yet",
+    emptyDesc: "Statistics appear once students finish this test.",
+    scores: "Scores ({n} students)",
+    part: "Section",
+    average: "Average",
+    lowest: "Lowest",
+    highest: "Highest",
+    scored: "Marked",
+    total: "Total",
+    band: "band",
+    scoredHelp: "Writing and Speaking count once you have marked them.",
+    hardest: "Hardest questions",
+    hardestHelp: "Fewer than {n}% of students got these right — worth going over in class.",
+    questionShort: "Q{n}",
+    questions: "Every question",
+    question: "No.",
+    answer: "Correct answer",
+    correct: "Right",
+    blank: "Left empty",
+    rate: "Right, %",
+  },
+
   answerKey: {
     title: "Answer key",
     answered: "{done} / {total} answered",
@@ -326,6 +396,10 @@ export const en = {
     dayExport: "Download Excel",
     ungraded: "{n} of these submissions are not graded yet, so their Writing/Speaking scores are missing.",
     showUngraded: "Show them",
+    group: "Group",
+    allGroups: "All groups",
+    leftPage: "Left the exam page {n}×",
+    retakeGiven: "Allowed to take the test again",
   },
 
   attempt: {
@@ -335,6 +409,10 @@ export const en = {
     inProgress: "The student is still taking this test. You can grade it once it is submitted.",
     autoScored: "This test has no Writing or Speaking on the computer, so it was scored automatically. Nothing to grade.",
     deleteConfirm: "Delete this submission? The student will be able to take the test again.",
+    leftPage: "The student left the exam page {n} time(s) while a section was running (another tab or program).",
+    retakeGiven: "The student may take this test again: this attempt doesn't count towards the limit.",
+    retakeAllow: "Allow another attempt",
+    retakeUndo: "Take back extra attempt",
   },
 
   grade: {
@@ -410,6 +488,14 @@ export const en = {
     bulkErrors: "These lines could not be read: {lines}",
     bulkDuplicates: "Listed more than once (added once): {ids}",
     bulkEmpty: "No students found. Put one per line: student ID and full name.",
+    group: "Group",
+    groupPlaceholder: "e.g. 101",
+    bulkGroupHelp: "Everyone in the list joins this group (students who already have an account move to it).",
+    groupFor: "Group for {name}",
+    changeGroup: "Group",
+    allGroups: "All",
+    noGroup: "No group",
+    lockedOut: "Locked after wrong passwords — reset the password to unlock now",
   },
 
   student: {
@@ -428,6 +514,16 @@ export const en = {
     myResults: "My results",
     noResultsTitle: "No results yet",
     noResultsDesc: "Finish a test and your scores will appear here.",
+    notAvailable: "This test is not available to you.",
+    opensAt: "Opens {time}",
+    closesAt: "Open until {time}",
+    closed: "This test is closed.",
+    usedUp: "You have already taken this test.",
+    attemptsLeft: "Attempts left: {n}",
+    wrongCode: "Wrong access code. Ask your teacher for the code.",
+    starting: "Starting…",
+    code: "Access code",
+    codePlaceholder: "From your teacher",
   },
 
   results: {

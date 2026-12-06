@@ -1,12 +1,14 @@
 "use server";
 
 import bcrypt from "bcryptjs";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
-import { attempts, type CriteriaScores, ROLES, tests, users } from "@/db/schema";
+import { attempts, type CriteriaScores, loginFailures, ROLES, tests, users } from "@/db/schema";
+import { normalizeGroup, parseGroups } from "@/lib/exam-rules";
+import { parseDateTime } from "@/lib/time";
 import { fmt, type Messages } from "@/i18n";
 import { getMessages } from "@/i18n/server";
 import { loadAttemptWithTest } from "@/lib/attempts";
@@ -31,9 +33,26 @@ export async function saveTest(_prev: SaveTestState, formData: FormData): Promis
   const description = String(formData.get("description") ?? "").trim();
   const published = formData.get("published") === "on";
   const showAnswers = formData.get("showAnswers") === "on";
+  const shuffleOptions = formData.get("shuffleOptions") === "on";
+  const accessCode = String(formData.get("accessCode") ?? "").trim().slice(0, 40) || null;
+  const groupList = parseGroups(String(formData.get("groups") ?? ""));
+  const t = (await getMessages()).editor;
 
   const errors: string[] = [];
   if (!title) errors.push("Title is required.");
+
+  // Rules for students: attempt limit and opening times (clock time in the platform's zone).
+  const maxRaw = String(formData.get("maxAttempts") ?? "").trim();
+  const maxAttempts = maxRaw === "" ? null : Number(maxRaw);
+  if (maxAttempts != null && !(Number.isInteger(maxAttempts) && maxAttempts >= 1 && maxAttempts <= 100)) {
+    errors.push(t.errMaxAttempts);
+  }
+  const opensRaw = String(formData.get("opensAt") ?? "");
+  const closesRaw = String(formData.get("closesAt") ?? "");
+  const opensAt = parseDateTime(opensRaw);
+  const closesAt = parseDateTime(closesRaw);
+  if ((opensRaw && !opensAt) || (closesRaw && !closesAt)) errors.push(t.errDateTime);
+  if (opensAt && closesAt && closesAt <= opensAt) errors.push(t.errWindow);
 
   let json: unknown;
   try {
@@ -50,7 +69,20 @@ export async function saveTest(_prev: SaveTestState, formData: FormData): Promis
   }
   if (errors.length || !parsed?.success) return { ok: false, errors };
 
-  const values = { title, description, published, showAnswers, content: parsed.data, updatedAt: new Date() };
+  const values = {
+    title,
+    description,
+    published,
+    showAnswers,
+    shuffleOptions,
+    maxAttempts,
+    opensAt,
+    closesAt,
+    accessCode,
+    groups: groupList.length ? groupList : null,
+    content: parsed.data,
+    updatedAt: new Date(),
+  };
   if (id) {
     await db.update(tests).set(values).where(eq(tests.id, id));
     revalidatePath("/admin/tests");
@@ -68,6 +100,29 @@ export async function togglePublished(testId: number) {
   const [t] = await db.select({ published: tests.published }).from(tests).where(eq(tests.id, testId));
   if (t) await db.update(tests).set({ published: !t.published }).where(eq(tests.id, testId));
   refresh();
+}
+
+/** A copy of a test to make a new variant from: unpublished, with no dates or code. */
+export async function duplicateTest(testId: number) {
+  const user = await staff();
+  const [test] = await db.select().from(tests).where(eq(tests.id, testId));
+  if (!test) redirect("/admin/tests");
+  const suffix = (await getMessages()).tests.copySuffix;
+  const [created] = await db
+    .insert(tests)
+    .values({
+      title: `${test.title} ${suffix}`.slice(0, 200),
+      description: test.description,
+      content: test.content,
+      published: false,
+      showAnswers: test.showAnswers,
+      shuffleOptions: test.shuffleOptions,
+      maxAttempts: test.maxAttempts,
+      groups: test.groups,
+      createdBy: user.id,
+    })
+    .returning({ id: tests.id });
+  redirect(`/admin/tests/${created.id}`);
 }
 
 export async function deleteTest(testId: number) {
@@ -191,6 +246,19 @@ export async function gradeAttempt(_prev: GradeState, formData: FormData): Promi
   return { ok: true };
 }
 
+/**
+ * Let the student take the test again: this attempt stays (with its result) but no longer
+ * counts towards the test's attempt limit. Calling it again takes the permission back.
+ */
+export async function allowRetake(attemptId: number, allow: boolean) {
+  await staff();
+  await db
+    .update(attempts)
+    .set({ retakeAllowed: allow })
+    .where(and(eq(attempts.id, attemptId), ne(attempts.status, "in_progress")));
+  refresh();
+}
+
 export async function deleteAttempt(attemptId: number) {
   await staff();
   await db.delete(attempts).where(eq(attempts.id, attemptId));
@@ -254,6 +322,7 @@ export async function createUser(_prev: UserFormState, formData: FormData): Prom
     role,
     passwordHash: await bcrypt.hash(idAsPassword ? login : parsed.data.password, 10),
     mustChangePassword: idAsPassword || formData.get("mustChange") === "on",
+    groupName: role === "student" ? normalizeGroup(String(formData.get("group") ?? "")).slice(0, 40) || null : null,
   });
   refresh();
   return { ok: true };
@@ -291,6 +360,17 @@ export async function importStudents(_prev: ImportStudentsState, formData: FormD
     for (const r of rows) taken.add(r.login);
   }
   const fresh = students.filter((s) => !taken.has(s.studentId));
+  // Optional group for everyone in the list; students who already have an account move to it too.
+  const groupName = normalizeGroup(String(formData.get("group") ?? "")).slice(0, 40) || null;
+  if (groupName && taken.size) {
+    const existing = [...taken];
+    for (let i = 0; i < existing.length; i += 500) {
+      await db
+        .update(users)
+        .set({ groupName })
+        .where(and(inArray(users.login, existing.slice(i, i + 500)), eq(users.role, "student")));
+    }
+  }
 
   // The first password (the ID) is public knowledge and must be changed, so a lighter hash is enough
   // and keeps a few hundred students within a few seconds.
@@ -302,6 +382,7 @@ export async function importStudents(_prev: ImportStudentsState, formData: FormD
       role: "student" as const,
       passwordHash: await bcrypt.hash(s.studentId, 8),
       mustChangePassword: true,
+      groupName,
     });
   }
   for (let i = 0; i < values.length; i += 100) {
@@ -340,5 +421,17 @@ export async function resetPassword(_prev: UserFormState, formData: FormData): P
     .update(users)
     .set({ passwordHash: await bcrypt.hash(password, 10), mustChangePassword: true })
     .where(eq(users.id, target.id));
+  // A login locked after too many wrong passwords opens again with the new one.
+  await db.delete(loginFailures).where(eq(loginFailures.login, target.login));
+  return { ok: true };
+}
+
+/** Move a student to a group (empty = no group). */
+export async function setUserGroup(_prev: UserFormState, formData: FormData): Promise<UserFormState> {
+  const [target, m] = await Promise.all([manageableUser(Number(formData.get("userId"))), getMessages()]);
+  if (!target || target.role !== "student") return { error: m.users.errCantChange };
+  const groupName = normalizeGroup(String(formData.get("group") ?? "")).slice(0, 40) || null;
+  await db.update(users).set({ groupName }).where(eq(users.id, target.id));
+  refresh();
   return { ok: true };
 }

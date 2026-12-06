@@ -162,6 +162,114 @@ test("students added from a list sign in with their student ID", async ({ page }
   await page.waitForURL("**/account/password");
 });
 
+test("exam rules: group, access code, one attempt, one computer, live view", async ({ page, browser }) => {
+  page.on("dialog", (d) => d.accept());
+
+  /* A student in group G1, and a test only for G1 that needs a code. */
+  await login(page, "teacher");
+  await page.goto("/admin/users");
+  await visible(page, "#bulk-group").fill("G1");
+  await visible(page, "textarea[name=list]").fill("U2299001\tRules Student");
+  await visible(page, "button").filter({ hasText: "Add students" }).click();
+  await expect(visible(page, "p").filter({ hasText: "Students added: 1" })).toBeVisible();
+
+  await page.goto("/admin/tests/new");
+  await visible(page, "#title").fill("Rules test");
+  await expect(visible(page, "#maxAttempts")).toHaveValue("1");
+  await visible(page, "#accessCode").fill("room42");
+  await visible(page, "#groups").fill("G1");
+  await visible(page, 'input[name="shuffleOptions"]').check();
+  await visible(page, 'input[name="published"]').check();
+  await visible(page, "button").filter({ hasText: "Create test" }).click();
+  await page.waitForURL(/\/admin\/tests\/\d+$/);
+  const testId = page.url().split("/").pop();
+  await expect(visible(page, "#accessCode")).toHaveValue("ROOM42");
+
+  /* The student signs in (ID = first password), then needs the code. */
+  await page.context().clearCookies();
+  await page.goto("/login");
+  await page.fill("#login", "U2299001");
+  await page.fill("#password", "U2299001");
+  await page.click("button[type=submit]");
+  await page.waitForURL("**/account/password");
+  await page.fill("#current", "U2299001");
+  await page.fill("#next", "rules-pass-123");
+  await page.fill("#confirm", "rules-pass-123");
+  await page.click("button[type=submit]");
+  await page.waitForURL("**/student");
+
+  const card = visible(page, "article").filter({ hasText: "Rules test" });
+  await card.getByLabel("Access code").fill("WRONG1");
+  await card.getByRole("button", { name: "Start" }).click();
+  await expect(card.getByRole("alert")).toContainText("Wrong access code");
+  await card.getByLabel("Access code").fill("room 42");
+  await card.getByRole("button", { name: "Start" }).click();
+  await page.waitForURL("**/exam/**");
+  const attemptId = page.url().split("/").pop();
+
+  /* Signing in on a second computer signs the first one out. */
+  const other = await browser.newContext({ locale: "en-US", viewport: { width: 1440, height: 1000 } });
+  const second = await other.newPage();
+  second.on("dialog", (d) => d.accept());
+  await second.goto("/login");
+  await second.fill("#login", "u2299001");
+  await second.fill("#password", "rules-pass-123");
+  await second.click("button[type=submit]");
+  await second.waitForURL("**/student");
+  await page.reload();
+  await page.waitForURL("**/login?reason=elsewhere");
+  await expect(visible(page, "[role=status]")).toContainText("another computer");
+
+  /* Leaving the exam page while the clock runs is counted. */
+  await second.goto(`/exam/${attemptId}`);
+  await startSection(second, "Listening");
+  await second.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await expect(second.getByRole("alert").filter({ hasText: "You left the exam page once" })).toBeVisible();
+
+  /* The teacher sees it live. */
+  await login(page, "teacher");
+  await page.goto("/admin/live");
+  const liveRow = visible(page, "tr").filter({ hasText: "Rules Student" });
+  await expect(liveRow).toContainText("Listening");
+  await expect(liveRow).toContainText("G1");
+  await expect(liveRow.locator("td").nth(5)).toHaveText("1");
+
+  /* The student finishes every section; the test can't be started again. */
+  // The sample test: Listening (running now), Reading, Writing.
+  await finishSection(second);
+  for (const name of ["Reading", "Writing"]) {
+    await startSection(second, name);
+    await finishSection(second);
+  }
+  await second.waitForURL("**/student/results/**");
+  await second.goto("/student");
+  const done = visible(second, "article").filter({ hasText: "Rules test" });
+  await expect(done).toContainText("You have already taken this test.");
+  await expect(done.getByRole("button", { name: "Start" })).toBeDisabled();
+
+  /* Statistics, and the teacher allows one more attempt. */
+  await page.goto(`/admin/stats?test=${testId}`);
+  await expect(visible(page, "h2").filter({ hasText: "Scores (1 students)" })).toBeVisible();
+  await page.goto(`/admin/attempts/${attemptId}`);
+  await expect(visible(page, "main").first()).toContainText("left the exam page 1 time");
+  await visible(page, "button").filter({ hasText: "Allow another attempt" }).click();
+  await expect(visible(page, "button").filter({ hasText: "Take back extra attempt" })).toBeVisible();
+  await second.reload();
+  await expect(visible(second, "article").filter({ hasText: "Rules test" }).getByRole("button", { name: "Start" })).toBeEnabled();
+  await other.close();
+
+  /* Five wrong passwords lock the login for a while. */
+  await page.context().clearCookies();
+  await page.goto("/login");
+  for (let i = 0; i < 5; i++) {
+    await page.fill("#login", "nobody@uni.uz");
+    await page.fill("#password", `wrong-${i}`);
+    // Wait for each answer: the form is cleared when it arrives.
+    await Promise.all([page.waitForResponse((r) => r.request().method() === "POST"), page.click("button[type=submit]")]);
+    await expect(page.locator("form [role=alert]")).toContainText(i < 4 ? "incorrect" : "Too many wrong passwords", { ignoreCase: true });
+  }
+});
+
 test("teachers edit texts and questions without JSON", async ({ page }) => {
   page.on("dialog", (d) => d.accept());
   await login(page, "teacher");

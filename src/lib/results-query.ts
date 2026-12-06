@@ -9,6 +9,7 @@ export async function findResults(f: ResultFilters, limit?: number) {
   const where: SQL[] = [];
   if (f.status) where.push(eq(attempts.status, f.status));
   if (f.testId) where.push(eq(attempts.testId, f.testId));
+  if (f.group) where.push(eq(users.groupName, f.group));
   if (f.from) where.push(gte(attempts.startedAt, f.from));
   if (f.to) where.push(lte(attempts.startedAt, f.to));
 
@@ -20,6 +21,7 @@ export async function findResults(f: ResultFilters, limit?: number) {
       content: tests.content,
       studentName: users.name,
       studentLogin: users.login,
+      studentGroup: users.groupName,
     })
     .from(attempts)
     .innerJoin(tests, eq(attempts.testId, tests.id))

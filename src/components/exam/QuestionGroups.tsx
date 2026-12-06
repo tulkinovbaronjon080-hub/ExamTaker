@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment } from "react";
+import { createContext, Fragment, useContext } from "react";
 import type { PublicGroup } from "@/lib/test-schema";
 
 type Props = {
@@ -14,6 +14,12 @@ type Props = {
 };
 
 const letter = (i: number) => String.fromCharCode(65 + i);
+
+/**
+ * This student's order for each multiple-choice question ("R14" → [2, 0, 1]), when the test
+ * shuffles options. Shuffled options show no letters, so neighbours can't compare "B".
+ */
+export const OptionOrderContext = createContext<Record<string, number[]> | undefined>(undefined);
 
 function rangeLabel(group: PublicGroup) {
   const ns = group.questions.map((q) => q.n);
@@ -41,6 +47,7 @@ export function QuestionGroups(props: Props) {
 }
 
 function GroupBody({ group, ...p }: Props & { group: PublicGroup }) {
+  const shuffled = useContext(OptionOrderContext);
   switch (group.type) {
     case "gap":
       return (
@@ -70,7 +77,10 @@ function GroupBody({ group, ...p }: Props & { group: PublicGroup }) {
               <ChoiceList
                 name={`${p.prefix}${q.n}`}
                 n={q.n}
-                choices={q.options.map((o, i) => ({ value: letter(i), label: o, badge: letter(i) }))}
+                choices={
+                  shuffled?.[`${p.prefix}${q.n}`]?.map((i) => ({ value: letter(i), label: q.options[i] })) ??
+                  q.options.map((o, i) => ({ value: letter(i), label: o, badge: letter(i) }))
+                }
                 value={p.answers[`${p.prefix}${q.n}`] ?? ""}
                 onChange={(v) => p.onAnswer(`${p.prefix}${q.n}`, v)}
               />

@@ -10,6 +10,7 @@ import { requireUser } from "@/lib/auth";
 import { fmt } from "@/i18n/fmt";
 import { dayValue, filtersToQuery, parseResultFilters, singleDay } from "@/lib/result-table";
 import { findResults } from "@/lib/results-query";
+import { studentGroups } from "@/lib/groups";
 
 export const metadata: Metadata = { title: "Submissions" };
 
@@ -19,11 +20,28 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
   const [, m, formatDate] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), dateFormatter()]);
   const t = m.submissions;
   const filters = parseResultFilters(await searchParams);
-  const [rows, testList] = await Promise.all([
+  const [rows, testList, groups] = await Promise.all([
     findResults(filters, 200),
     db.select({ id: tests.id, title: tests.title }).from(tests).orderBy(desc(tests.createdAt)),
+    studentGroups(),
   ]);
-  const narrowed = Boolean(filters.testId || filters.from || filters.to);
+  const narrowed = Boolean(filters.testId || filters.group || filters.from || filters.to);
+  const groupSelect = (id: string) =>
+    groups.length > 0 && (
+      <div className="min-w-36">
+        <label htmlFor={id} className={ui.label}>
+          {t.group}
+        </label>
+        <select id={id} name="group" defaultValue={filters.group ?? ""} className={ui.input}>
+          <option value="">{t.allGroups}</option>
+          {groups.map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
+          ))}
+        </select>
+      </div>
+    );
   // The day the one-day export starts on: the filtered day, else today.
   const today = singleDay(filters) ?? dayValue(new Date());
   // Grading not finished yet among the shown submissions: the export would have gaps.
@@ -59,6 +77,7 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
               ))}
             </select>
           </div>
+          {groupSelect("d-group")}
           <div>
             <label htmlFor="d-day" className={ui.label}>
               {t.day}
@@ -86,6 +105,7 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
             ))}
           </select>
         </div>
+        {groupSelect("f-group")}
         <div>
           <label htmlFor="f-from" className={ui.label}>
             {t.from}
@@ -103,7 +123,7 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
         </button>
         {narrowed && (
           <Link
-            href={`/admin/attempts${filtersToQuery(filters, { testId: null, from: null, to: null })}`}
+            href={`/admin/attempts${filtersToQuery(filters, { testId: null, group: null, from: null, to: null })}`}
             className={cx(ui.btn, ui.btnGhost)}
           >
             {t.clear}
@@ -156,11 +176,18 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {rows.map(({ attempt: a, testTitle, content, studentName, studentLogin }) => (
+              {rows.map(({ attempt: a, testTitle, content, studentName, studentLogin, studentGroup }) => (
                 <tr key={a.id} className="hover:bg-slate-50/60">
                   <td className={ui.td}>
                     <p className="font-medium text-slate-900">{studentName}</p>
-                    <p className="text-xs text-slate-500">{studentLogin}</p>
+                    <p className="text-xs text-slate-500">
+                      {studentLogin}
+                      {studentGroup && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">{studentGroup}</span>}
+                    </p>
+                    {(a.leftCount ?? 0) > 0 && (
+                      <p className="mt-1 text-xs font-medium text-red-700">{fmt(t.leftPage, { n: a.leftCount ?? 0 })}</p>
+                    )}
+                    {a.retakeAllowed && <p className="mt-1 text-xs text-indigo-700">{t.retakeGiven}</p>}
                   </td>
                   <td className={ui.td}>{testTitle}</td>
                   <td className={cx(ui.td, "whitespace-nowrap text-slate-500")}>{formatDate(a.submittedAt)}</td>

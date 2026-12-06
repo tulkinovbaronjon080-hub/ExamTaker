@@ -48,7 +48,8 @@ export type SpeakingData = {
 export type ExamProps = {
   attemptId: number;
   testTitle: string;
-  candidate: { name: string; id: number };
+  /** login: the student ID (or email) shown in the header. */
+  candidate: { name: string; id: number; login: string };
   section: SectionKey;
   sectionNumber: number;
   totalSections: number;
@@ -57,6 +58,13 @@ export type ExamProps = {
   deadline: number | null;
   serverNow: number;
   answers: Record<string, string>;
+  /**
+   * Multiple-choice options in this student's own order, by answer key ("R14" → [2, 0, 1]).
+   * Only when the test shuffles options; the stored answer is still the original letter.
+   */
+  optionOrder?: Record<string, number[]>;
+  /** Times the student has already left the exam page in this attempt. */
+  leftCount?: number;
   /** "ielts" or "general" (General English course test). */
   format: ExamFormat;
   /** Short help in the student's interface language on the instructions screen (absent when it is English). */

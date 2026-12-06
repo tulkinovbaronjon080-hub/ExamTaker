@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useActionState } from "react";
 import { login, type LoginState } from "@/app/actions/auth";
 import { cx, ui } from "@/components/ui";
@@ -7,8 +8,16 @@ import type { Messages } from "@/i18n";
 
 export function LoginForm({ t }: { t: Messages["login"] }) {
   const [state, action, pending] = useActionState<LoginState, FormData>(login, {});
+  // Sent here because the session ended: signed in on another computer, or the account was removed.
+  const reason = useSearchParams().get("reason");
+  const notice = reason === "elsewhere" ? t.signedInElsewhere : reason === "gone" ? t.sessionEnded : null;
   return (
     <form action={action} className="mt-8 space-y-5">
+      {notice && !state.error && (
+        <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-200">
+          {notice}
+        </p>
+      )}
       <div>
         <label htmlFor="login" className={ui.label}>
           {t.email}

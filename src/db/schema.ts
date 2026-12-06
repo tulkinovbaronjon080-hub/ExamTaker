@@ -26,9 +26,24 @@ export const users = sqliteTable("users", {
   // Nullable on purpose (null = false): adding it to an existing database is then a plain
   // ADD COLUMN, with no table rebuild.
   mustChangePassword: integer("must_change_password", { mode: "boolean" }).default(false),
+  /** Students: their group ("101", "AT-21"…), used to choose who sees a test and to filter results. */
+  groupName: text("group_name"),
+  /**
+   * Students: the one browser session that may use the account. Signing in elsewhere replaces it,
+   * so the same account cannot be open on two computers during an exam.
+   */
+  sessionId: text("session_id"),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),
+});
+
+/** Failed sign-ins per login, so passwords cannot be guessed endlessly. Cleared on success. */
+export const loginFailures = sqliteTable("login_failures", {
+  login: text("login").primaryKey(),
+  count: integer("count").notNull().default(0),
+  firstAt: integer("first_at", { mode: "timestamp_ms" }).notNull(),
+  lockedUntil: integer("locked_until", { mode: "timestamp_ms" }),
 });
 
 export const tests = sqliteTable("tests", {
@@ -39,6 +54,17 @@ export const tests = sqliteTable("tests", {
   published: integer("published", { mode: "boolean" }).notNull().default(false),
   // Whether students see correct answers on their result page.
   showAnswers: integer("show_answers", { mode: "boolean" }).notNull().default(true),
+  /** How many times a student may take the test (null = no limit). */
+  maxAttempts: integer("max_attempts"),
+  /** Students can start the test only between these times (null = no limit on that side). */
+  opensAt: integer("opens_at", { mode: "timestamp_ms" }),
+  closesAt: integer("closes_at", { mode: "timestamp_ms" }),
+  /** Code the teacher gives out in the room; needed to start (null = none). */
+  accessCode: text("access_code"),
+  /** Only students of these groups see the test (null or empty = every student). */
+  groups: text("groups", { mode: "json" }).$type<string[]>(),
+  /** Multiple-choice options appear in a different order for each student. */
+  shuffleOptions: integer("shuffle_options", { mode: "boolean" }),
   createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
@@ -104,8 +130,15 @@ export const attempts = sqliteTable("attempts", {
   submittedAt: integer("submitted_at", { mode: "timestamp_ms" }),
   gradedBy: integer("graded_by").references(() => users.id, { onDelete: "set null" }),
   gradedAt: integer("graded_at", { mode: "timestamp_ms" }),
+  /** Times the student left the exam page (another tab or program) while a section was running. */
+  leftCount: integer("left_count"),
+  /** Last time the student's browser saved answers or reported in (live monitoring). */
+  lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }),
+  /** A teacher allowed another try: this attempt no longer counts towards the test's limit. */
+  retakeAllowed: integer("retake_allowed", { mode: "boolean" }),
 });
 
 export type User = typeof users.$inferSelect;
+export type LoginFailure = typeof loginFailures.$inferSelect;
 export type Test = typeof tests.$inferSelect;
 export type Attempt = typeof attempts.$inferSelect;

@@ -1,10 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { beginSection, finishSection, saveAnswers } from "@/app/exam/actions";
+import { beginSection, finishSection, reportLeave, saveAnswers } from "@/app/exam/actions";
 import { countWords } from "@/lib/scoring";
 import { ListeningPlayer } from "./ListeningPlayer";
-import { QuestionGroups } from "./QuestionGroups";
+import { OptionOrderContext, QuestionGroups } from "./QuestionGroups";
+
+/** How often answers are saved while the student works. */
+const AUTOSAVE_MS = 10_000;
 import { ReadingPassage } from "./ReadingPassage";
 import { MicCheck } from "./MicCheck";
 import { SpeakingQuestion } from "./SpeakingQuestion";
@@ -139,12 +142,49 @@ export function ExamShell(props: ExamProps) {
     }
   }, [attemptId, section]);
 
+  // At most one save every AUTOSAVE_MS while the student works (not one per keystroke), so a
+  // full exam room doesn't flood the server. Leaving the page and finishing save at once.
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     answersRef.current = answers;
-    if (!dirty.current) return;
-    const id = setTimeout(flush, 1200);
-    return () => clearTimeout(id);
+    if (!dirty.current || saveTimer.current) return;
+    saveTimer.current = setTimeout(() => {
+      saveTimer.current = null;
+      void flush();
+    }, AUTOSAVE_MS);
   }, [answers, flush]);
+  useEffect(
+    () => () => {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+    },
+    [],
+  );
+
+  /* ---------- leaving the exam page ---------- */
+  // Switching to another tab or program while the clock runs is counted and shown to the teacher.
+  const [leftCount, setLeftCount] = useState(props.leftCount ?? 0);
+  useEffect(() => {
+    if (deadline == null) return;
+    let away = !document.hasFocus() || document.visibilityState === "hidden";
+    const leave = () => {
+      if (away) return;
+      away = true;
+      setLeftCount((c) => c + 1);
+      reportLeave(attemptId).catch(() => {});
+    };
+    const back = () => {
+      away = false;
+    };
+    const onVisibility = () => (document.visibilityState === "hidden" ? leave() : back());
+    window.addEventListener("blur", leave);
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("blur", leave);
+      window.removeEventListener("focus", back);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [attemptId, deadline]);
 
   useEffect(() => {
     const onHide = () => {
@@ -229,6 +269,7 @@ export function ExamShell(props: ExamProps) {
 
   /* ---------- render ---------- */
   return (
+    <OptionOrderContext value={props.optionOrder}>
     <div
       className="exam-root flex h-dvh flex-col bg-exam-bg text-exam-fg"
       data-theme={settings.theme === "standard" ? undefined : settings.theme}
@@ -243,6 +284,13 @@ export function ExamShell(props: ExamProps) {
         onFinish={() => setConfirmOpen(true)}
         finishing={pending}
       />
+
+      {deadline != null && leftCount > 0 && (
+        <div role="alert" className="border-b border-red-200 bg-red-50 px-5 py-2 text-sm text-red-800">
+          You left the exam page {leftCount === 1 ? "once" : `${leftCount} times`}. This is recorded and your
+          teacher will see it. Stay on this page until you finish.
+        </div>
+      )}
 
       {deadline == null ? (
         <IntroScreen {...props} />
@@ -453,6 +501,7 @@ export function ExamShell(props: ExamProps) {
         </div>
       )}
     </div>
+    </OptionOrderContext>
   );
 }
 
@@ -496,7 +545,7 @@ function Header({
         <div className="min-w-0 leading-tight">
           <p className="truncate text-sm font-semibold">{candidate.name}</p>
           <p className="truncate text-xs text-exam-subtle">
-            ID {String(candidate.id).padStart(6, "0")} · {testTitle}
+            {candidate.login} · {testTitle}
           </p>
         </div>
       </div>
@@ -702,7 +751,7 @@ function IntroScreen({
         {section === "speaking" && <MicCheck />}
         <p className="mt-6 rounded-lg bg-exam-muted px-4 py-3 text-sm">
           The timer starts when you press <strong>Start</strong>. When time runs out, your answers are submitted
-          automatically.
+          automatically. Stay on this page until you finish: leaving it (another tab or program) is recorded.
         </p>
         <button
           type="button"

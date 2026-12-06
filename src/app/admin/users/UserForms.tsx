@@ -10,6 +10,7 @@ import {
   importStudents,
   type ImportStudentsState,
   resetPassword,
+  setUserGroup,
   type UserFormState,
 } from "../actions";
 
@@ -56,6 +57,12 @@ export function CreateUserForm({ canCreateStaff, texts }: { canCreateStaff: bool
           {canCreateStaff && <option value="admin">{common.roles.admin}</option>}
         </select>
       </div>
+      <div>
+        <label htmlFor="group" className={ui.label}>
+          {t.group} <span className="font-normal text-slate-400">{common.optional}</span>
+        </label>
+        <input id="group" name="group" list="group-list" maxLength={40} className={ui.input} placeholder={t.groupPlaceholder} />
+      </div>
       {state.error && (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200">
           {state.error}
@@ -84,6 +91,13 @@ export function ImportStudentsForm({ texts }: { texts: UserTexts }) {
     <form action={action} className={cx(ui.card, "h-fit space-y-3 p-5")}>
       <h2 className="font-semibold text-slate-900">{t.bulkTitle}</h2>
       <p className="text-xs leading-relaxed text-slate-500">{t.bulkHelp}</p>
+      <div>
+        <label htmlFor="bulk-group" className={ui.label}>
+          {t.group} <span className="font-normal text-slate-400">{texts.common.optional}</span>
+        </label>
+        <input id="bulk-group" name="group" list="group-list" maxLength={40} className={ui.input} placeholder={t.groupPlaceholder} />
+        <p className="mt-1 text-xs text-slate-500">{t.bulkGroupHelp}</p>
+      </div>
       <textarea
         ref={listRef}
         name="list"
@@ -124,18 +138,57 @@ export function ImportStudentsForm({ texts }: { texts: UserTexts }) {
   );
 }
 
-export function UserActions({ userId, name, texts }: { userId: number; name: string; texts: UserTexts }) {
+export function UserActions({
+  userId,
+  name,
+  group,
+  isStudent,
+  texts,
+}: {
+  userId: number;
+  name: string;
+  /** The student's current group (null = none). */
+  group: string | null;
+  isStudent: boolean;
+  texts: UserTexts;
+}) {
   const { users: t, common } = texts;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<false | "password" | "group">(false);
   const [deleting, startDelete] = useTransition();
   const [state, action, pending] = useActionState<UserFormState, FormData>(resetPassword, {});
+  const [groupState, groupAction, groupPending] = useActionState<UserFormState, FormData>(setUserGroup, {});
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (open) inputRef.current?.focus();
   }, [open]);
 
-  if (open) {
+  if (open === "group") {
+    return (
+      <form action={groupAction} className="flex items-center justify-end gap-2">
+        <input type="hidden" name="userId" value={userId} />
+        <input
+          ref={inputRef}
+          name="group"
+          list="group-list"
+          maxLength={40}
+          defaultValue={group ?? ""}
+          placeholder={t.groupPlaceholder}
+          aria-label={fmt(t.groupFor, { name })}
+          className={cx(ui.input, "w-32 py-1.5")}
+        />
+        <button type="submit" disabled={groupPending} className={cx(ui.btn, ui.btnPrimary, "px-3 py-1.5 text-xs")}>
+          {groupState.ok ? common.saved : common.save}
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className={cx(ui.btn, ui.btnGhost, "px-2 py-1.5 text-xs")}>
+          {common.close}
+        </button>
+        {groupState.error && <span className="text-xs text-red-600">{groupState.error}</span>}
+      </form>
+    );
+  }
+
+  if (open === "password") {
     return (
       <form action={action} className="flex items-center justify-end gap-2">
         <input type="hidden" name="userId" value={userId} />
@@ -162,7 +215,12 @@ export function UserActions({ userId, name, texts }: { userId: number; name: str
 
   return (
     <div className="flex justify-end gap-1">
-      <button type="button" onClick={() => setOpen(true)} className={cx(ui.btn, ui.btnGhost, "px-2.5 py-1.5 text-xs")}>
+      {isStudent && (
+        <button type="button" onClick={() => setOpen("group")} className={cx(ui.btn, ui.btnGhost, "px-2.5 py-1.5 text-xs")}>
+          {t.changeGroup}
+        </button>
+      )}
+      <button type="button" onClick={() => setOpen("password")} className={cx(ui.btn, ui.btnGhost, "px-2.5 py-1.5 text-xs")}>
         {t.resetPassword}
       </button>
       <button

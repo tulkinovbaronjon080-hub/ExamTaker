@@ -11,7 +11,7 @@ import { loadAttemptWithTest } from "@/lib/attempts";
 import { requireUser } from "@/lib/auth";
 import { isGeneral, markSection, writingRubric } from "@/lib/scoring";
 import { QUESTION_SECTIONS } from "@/lib/test-schema";
-import { DeleteAttemptButton, GradeForm } from "./GradeForm";
+import { DeleteAttemptButton, GradeForm, RetakeButton } from "./GradeForm";
 
 export const metadata: Metadata = { title: "Submission" };
 
@@ -43,10 +43,29 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
         actions={
           <>
             <StatusBadge status={attempt.status} labels={msg.common.statuses} />
+            {attempt.status !== "in_progress" && (
+              <RetakeButton
+                attemptId={attempt.id}
+                allowed={attempt.retakeAllowed ?? false}
+                label={attempt.retakeAllowed ? t.retakeUndo : t.retakeAllow}
+              />
+            )}
             <DeleteAttemptButton attemptId={attempt.id} label={msg.common.delete} confirmText={t.deleteConfirm} />
           </>
         }
       />
+      {((attempt.leftCount ?? 0) > 0 || attempt.retakeAllowed) && (
+        <div className="mb-6 space-y-2">
+          {(attempt.leftCount ?? 0) > 0 && (
+            <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-red-200">
+              {fmt(t.leftPage, { n: attempt.leftCount ?? 0 })}
+            </p>
+          )}
+          {attempt.retakeAllowed && (
+            <p className="rounded-xl bg-indigo-50 px-4 py-3 text-sm text-indigo-800 ring-1 ring-indigo-200">{t.retakeGiven}</p>
+          )}
+        </div>
+      )}
       <ScoreCards attempt={attempt} content={test.content} />
 
       <div className="mt-8 grid gap-8 xl:grid-cols-[1fr_24rem]">

@@ -1,13 +1,17 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, count, eq, sql } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
-import { attempts, type SectionKey, SECTIONS, tests } from "@/db/schema";
+import { attempts, type SectionKey, SECTIONS, tests, users } from "@/db/schema";
+import { fmt } from "@/i18n";
+import { dateFormatter, getMessages } from "@/i18n/server";
+import { availability, codeMatches } from "@/lib/exam-rules";
 import {
   advanceSection,
   availableSections,
+  countsTowardsLimit,
   loadAttemptWithTest,
   mergeAnswers,
   syncExpiredSections,
@@ -26,12 +30,20 @@ function isSection(value: unknown): value is SectionKey {
   return typeof value === "string" && (SECTIONS as readonly string[]).includes(value);
 }
 
-/** Start a new attempt, or resume the one already in progress for this test. */
-export async function startAttempt(formData: FormData) {
+export type StartState = { error?: string };
+
+/**
+ * Start a new attempt, or resume the one already in progress for this test.
+ * Students must be in one of the test's groups, within its opening times, under its attempt
+ * limit, and give its access code when it has one. Staff can always start (to try a test out).
+ */
+export async function startAttempt(_prev: StartState, formData: FormData): Promise<StartState> {
   const user = await requireUser();
   const testId = Number(formData.get("testId"));
   const [test] = await db.select().from(tests).where(eq(tests.id, testId)).limit(1);
-  if (!test || (!test.published && user.role === "student")) throw new Error("Test not available");
+  const [m, formatDate] = await Promise.all([getMessages(), dateFormatter()]);
+  const t = m.student;
+  if (!test || (!test.published && user.role === "student")) return { error: t.notAvailable };
 
   const [existing] = await db
     .select({ id: attempts.id })
@@ -39,6 +51,22 @@ export async function startAttempt(formData: FormData) {
     .where(and(eq(attempts.testId, testId), eq(attempts.userId, user.id), eq(attempts.status, "in_progress")))
     .limit(1);
   if (existing) redirect(`/exam/${existing.id}`);
+
+  if (user.role === "student") {
+    const [[me], [{ used }]] = await Promise.all([
+      db.select({ groupName: users.groupName }).from(users).where(eq(users.id, user.id)),
+      db
+        .select({ used: count() })
+        .from(attempts)
+        .where(and(eq(attempts.testId, testId), eq(attempts.userId, user.id), countsTowardsLimit)),
+    ]);
+    const a = availability(test, me?.groupName ?? null, used);
+    if (a.state === "hidden") return { error: t.notAvailable };
+    if (a.state === "upcoming") return { error: fmt(t.opensAt, { time: formatDate(a.opensAt) }) };
+    if (a.state === "closed") return { error: t.closed };
+    if (a.state === "used_up") return { error: t.usedUp };
+    if (!codeMatches(test.accessCode, String(formData.get("code") ?? ""))) return { error: t.wrongCode };
+  }
 
   const [created] = await db
     .insert(attempts)
@@ -53,7 +81,7 @@ export async function beginSection(attemptId: number, section: SectionKey) {
   if (attempt.status === "in_progress" && attempt.currentSection === section && !attempt.sectionStartedAt) {
     await db
       .update(attempts)
-      .set({ sectionStartedAt: new Date() })
+      .set({ sectionStartedAt: new Date(), lastSeenAt: new Date() })
       .where(and(eq(attempts.id, attemptId), eq(attempts.currentSection, section)));
   }
   refresh();
@@ -65,6 +93,19 @@ export async function saveAnswers(attemptId: number, section: SectionKey, answer
   const { attempt, test } = await ownAttempt(attemptId);
   const { ok } = await mergeAnswers(attempt, test.content, section, answers);
   return { ok, savedAt: Date.now() };
+}
+
+/**
+ * The student left the exam page (another tab or program) while a section was running.
+ * Counted for the teacher; the exam itself goes on.
+ */
+export async function reportLeave(attemptId: number) {
+  const { attempt } = await ownAttempt(attemptId);
+  if (attempt.status !== "in_progress" || !attempt.sectionStartedAt) return;
+  await db
+    .update(attempts)
+    .set({ leftCount: sql`coalesce(${attempts.leftCount}, 0) + 1`, lastSeenAt: new Date() })
+    .where(eq(attempts.id, attemptId));
 }
 
 /** Finish the current section (button or timer) and move on. */

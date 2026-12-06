@@ -6,7 +6,7 @@ import type { AttemptFeedback, CriteriaScores } from "@/db/schema";
 import type { Messages } from "@/i18n";
 import { fmt } from "@/i18n/fmt";
 import { taskBand, writingBand } from "@/lib/scoring";
-import { deleteAttempt, gradeAttempt, type GradeState } from "../../actions";
+import { allowRetake, deleteAttempt, gradeAttempt, type GradeState } from "../../actions";
 
 const CRITERIA: (keyof CriteriaScores)[] = ["ta", "cc", "lr", "gra"];
 
@@ -275,6 +275,22 @@ function BandGradeForm({
         {pending ? t.saving : t.saveGrades}
       </button>
     </form>
+  );
+}
+
+/** Let the student take the test once more (this attempt stops counting towards the limit), or undo that. */
+export function RetakeButton({ attemptId, allowed, label }: { attemptId: number; allowed: boolean; label: string }) {
+  const [pending, start] = useTransition();
+  return (
+    <button
+      type="button"
+      disabled={pending}
+      aria-pressed={allowed}
+      onClick={() => start(() => allowRetake(attemptId, !allowed))}
+      className={cx(ui.btn, ui.btnSecondary, "px-3 py-1.5 text-xs")}
+    >
+      {label}
+    </button>
   );
 }
 

@@ -43,6 +43,28 @@ export function startOfDay(year: number, month: number, day: number, tz = TIME_Z
   return new Date(t);
 }
 
+/**
+ * "2026-12-06T10:00" (a datetime-local field) read as clock time in the zone → the instant.
+ * Null when empty or not a real date and time.
+ */
+export function parseDateTime(value: string, tz = TIME_ZONE): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value.trim());
+  if (!m) return null;
+  const [y, mo, d, h, mi] = m.slice(1).map(Number);
+  const asUtc = Date.UTC(y, mo - 1, d, h, mi);
+  const check = new Date(asUtc);
+  if (check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== d || h > 23 || mi > 59) return null;
+  let t = asUtc - zoneOffsetMs(new Date(asUtc), tz);
+  t = asUtc - zoneOffsetMs(new Date(t), tz);
+  return new Date(t);
+}
+
+/** The instant as "2026-12-06T10:00" in the zone, for a datetime-local field ("" for null). */
+export function dateTimeValue(d: Date | null | undefined, tz = TIME_ZONE): string {
+  if (!d) return "";
+  return wallClock(d, tz).toISOString().slice(0, 16);
+}
+
 /** "2026-12-05": the calendar day of an instant in the zone. */
 export function dayIn(d: Date, tz = TIME_ZONE): string {
   const f = fieldsIn(d, tz);

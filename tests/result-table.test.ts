@@ -35,9 +35,12 @@ const attempt = (over: Partial<Attempt> = {}): Attempt => ({
   submittedAt: new Date(2026, 11, 5, 10, 30),
   gradedBy: null,
   gradedAt: null,
+  leftCount: null,
+  lastSeenAt: null,
+  retakeAllowed: null,
   ...over,
 });
-const row = (a: Attempt): ResultRow => ({ attempt: a, studentName: "Ali Valiyev", studentLogin: "U2210345" });
+const row = (a: Attempt): ResultRow => ({ attempt: a, studentName: "Ali Valiyev", studentLogin: "U2210345", studentGroup: "101" });
 
 describe("filters", () => {
   it("parses valid values and ignores the rest", () => {
@@ -52,6 +55,7 @@ describe("filters", () => {
     expect(parseResultFilters({ status: "hacked", test: "-1", from: "yesterday" })).toEqual({
       status: null,
       testId: null,
+      group: null,
       from: null,
       to: null,
     });
@@ -78,6 +82,7 @@ describe("filters", () => {
     expect(filtersToQuery(f, { status: "submitted", testId: null })).toBe("?status=submitted&from=2026-12-01&to=2026-12-31");
     expect(filtersToQuery(parseResultFilters({}))).toBe("");
     expect(dayValue(null)).toBe("");
+    expect(filtersToQuery(parseResultFilters({ group: " 101 ", test: "2" }))).toBe("?test=2&group=101");
   });
 });
 
@@ -88,9 +93,11 @@ describe("resultTable", () => {
     expect(t.columns.map((c) => c.header)).toEqual([
       "Student",
       "Student ID / email",
+      "Group",
       "Started",
       "Submitted",
       "Status",
+      "Left the exam page",
       "Listening correct",
       "Listening band",
       "Reading correct",
@@ -98,7 +105,8 @@ describe("resultTable", () => {
       "Writing band",
       "Overall band",
     ]);
-    expect(t.rows[0].slice(4)).toEqual(["Graded", 8, 7, 6, 6, 6.5, 6.5]);
+    expect(t.rows[0][2]).toBe("101");
+    expect(t.rows[0].slice(5)).toEqual(["Graded", 0, 8, 7, 6, 6, 6.5, 6.5]);
   });
 
   it("General English: points per section, total and percent", () => {
@@ -106,9 +114,9 @@ describe("resultTable", () => {
     const points = { listening: 18, reading: 15, grammar: 12.5, vocabulary: 20, writing: 17 };
     const t = resultTable(general, [
       row(attempt({ feedback: { points } })),
-      row(attempt({ status: "submitted", feedback: { points: { listening: 10 } } })),
+      row(attempt({ status: "submitted", leftCount: 3, feedback: { points: { listening: 10 } } })),
     ]);
-    expect(t.columns.slice(5).map((c) => c.header)).toEqual([
+    expect(t.columns.slice(7).map((c) => c.header)).toEqual([
       "Listening (/20)",
       "Reading (/20)",
       "Grammar (/20)",
@@ -117,9 +125,9 @@ describe("resultTable", () => {
       "Total (/100)",
       "%",
     ]);
-    expect(t.rows[0].slice(5)).toEqual([18, 15, 12.5, 20, 17, 82.5, 82.5]);
+    expect(t.rows[0].slice(7)).toEqual([18, 15, 12.5, 20, 17, 82.5, 82.5]);
     // Not marked yet: no total.
-    expect(t.rows[1].slice(4)).toEqual(["Awaiting grading", 10, null, null, null, null, null, null]);
+    expect(t.rows[1].slice(5)).toEqual(["Awaiting grading", 3, 10, null, null, null, null, null, null]);
   });
 });
 

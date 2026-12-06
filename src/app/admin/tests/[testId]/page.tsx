@@ -7,6 +7,8 @@ import { tests } from "@/db/schema";
 import { getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { usesBlob } from "@/lib/storage";
+import { studentGroups } from "@/lib/groups";
+import { dateTimeValue } from "@/lib/time";
 import { TestEditor } from "../TestEditor";
 
 export const metadata: Metadata = { title: "Edit test" };
@@ -14,7 +16,10 @@ export const metadata: Metadata = { title: "Edit test" };
 export default async function EditTestPage({ params }: PageProps<"/admin/tests/[testId]">) {
   const [, m] = await Promise.all([requireUser(["admin", "teacher"]), getMessages()]);
   const { testId } = await params;
-  const [test] = await db.select().from(tests).where(eq(tests.id, Number(testId))).limit(1);
+  const [[test], groupOptions] = await Promise.all([
+    db.select().from(tests).where(eq(tests.id, Number(testId))).limit(1),
+    studentGroups(),
+  ]);
   if (!test) notFound();
   return (
     <>
@@ -23,7 +28,16 @@ export default async function EditTestPage({ params }: PageProps<"/admin/tests/[
       <TestEditor
         texts={{ editor: m.editor, common: m.common, answerKey: m.answerKey, builder: m.builder }}
         directUpload={usesBlob()}
+        groupOptions={groupOptions}
         test={{
+          rules: {
+            maxAttempts: test.maxAttempts == null ? "" : String(test.maxAttempts),
+            opensAt: dateTimeValue(test.opensAt),
+            closesAt: dateTimeValue(test.closesAt),
+            accessCode: test.accessCode ?? "",
+            groups: (test.groups ?? []).join(", "),
+            shuffleOptions: test.shuffleOptions ?? false,
+          },
           id: test.id,
           title: test.title,
           description: test.description,
