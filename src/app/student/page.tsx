@@ -60,9 +60,13 @@ export default async function StudentDashboard() {
     if (a.status !== "in_progress" && !a.retakeAllowed) used.set(a.testId, (used.get(a.testId) ?? 0) + 1);
   }
   // Tests for this student's group; closed ones disappear unless an attempt is still running.
+  // A test the student has used up disappears too, until a teacher allows another attempt.
   const available = published
     .map((test) => ({ test, rule: availability(test, me?.groupName ?? null, used.get(test.id) ?? 0) }))
-    .filter(({ test, rule }) => rule.state !== "hidden" && (rule.state !== "closed" || inProgress.has(test.id)));
+    .filter(
+      ({ test, rule }) =>
+        rule.state !== "hidden" && rule.state !== "used_up" && (rule.state !== "closed" || inProgress.has(test.id)),
+    );
   const blockedReason = (rule: Availability): string | null =>
     rule.state === "upcoming"
       ? fmt(t.opensAt, { time: formatDate(rule.opensAt) })

@@ -260,9 +260,9 @@ test("exam rules: group, access code, one attempt, one computer, live view", asy
   }
   await second.waitForURL("**/student/results/**");
   await second.goto("/student");
-  const done = visible(second, "article").filter({ hasText: "Rules test" });
-  await expect(done).toContainText("You have already taken this test.");
-  await expect(done.getByRole("button", { name: "Start" })).toBeDisabled();
+  // Used up: the test is gone from the student's list (the result stays under My results).
+  await expect(visible(second, "article").filter({ hasText: "Rules test" })).toHaveCount(0);
+  await expect(visible(second, "td").filter({ hasText: "Rules test" })).toHaveCount(1);
 
   /* Statistics, and the teacher allows one more attempt. */
   await page.goto(`/admin/stats?test=${testId}`);
