@@ -161,3 +161,37 @@ test("students added from a list sign in with their student ID", async ({ page }
   await page.click("button[type=submit]");
   await page.waitForURL("**/account/password");
 });
+
+test("teachers edit texts and questions without JSON", async ({ page }) => {
+  page.on("dialog", (d) => d.accept());
+  await login(page, "teacher");
+  await page.goto("/admin/tests/new");
+  await visible(page, "#title").fill("Edited in the builder");
+  await expect(page.locator("textarea[name=content]")).toHaveCount(0);
+
+  const panel = page.getByRole("tabpanel");
+  await page.getByRole("tab", { name: "Reading" }).click();
+  await panel.getByLabel("Title").first().fill("The History of Tea");
+
+  // A new "fill in the gap" group in the first text.
+  const add = panel.getByRole("button", { name: "+ Add question group" }).first();
+  await add.locator("xpath=preceding-sibling::select").selectOption("gap");
+  await add.click();
+  const status = page.locator("[aria-live=polite]");
+  await expect(status).toContainText("Reading › Text 1");
+  await expect(status).toContainText("is empty");
+
+  await panel.getByPlaceholder("Sentence with the gap marked ___").last().fill("Tea reached Europe in ___.");
+  const answer = panel.getByPlaceholder("answer (several accepted: a / b)").last();
+  await answer.fill("1610 / the 17th century");
+  await answer.press("Enter");
+  await expect(status).toContainText("✓ Valid");
+
+  await visible(page, "button").filter({ hasText: "Create test" }).click();
+  await page.waitForURL(/\/admin\/tests\/\d+$/);
+  await page.reload();
+  await page.getByRole("tab", { name: "Reading" }).click();
+  await expect(panel.getByLabel("Title").first()).toHaveValue("The History of Tea");
+  await expect(panel.getByPlaceholder("Sentence with the gap marked ___").last()).toHaveValue("Tea reached Europe in ___.");
+  await expect(panel.getByPlaceholder("answer (several accepted: a / b)").last()).toHaveValue("1610 / the 17th century");
+});

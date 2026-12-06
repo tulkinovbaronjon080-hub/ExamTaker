@@ -21,7 +21,7 @@ export default async function EditTestPage({ params }: PageProps<"/admin/tests/[
       <BackLink href="/admin/tests">{m.nav.tests}</BackLink>
       <PageHeader title={test.title} description={m.tests.editDesc} />
       <TestEditor
-        texts={{ editor: m.editor, common: m.common, answerKey: m.answerKey }}
+        texts={{ editor: m.editor, common: m.common, answerKey: m.answerKey, builder: m.builder }}
         directUpload={usesBlob()}
         test={{
           id: test.id,

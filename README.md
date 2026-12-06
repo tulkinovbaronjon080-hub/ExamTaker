@@ -194,20 +194,30 @@ Under **Time for each section** the teacher sets the minutes for every section
 in the test (filled in from the headings when a file is imported). Each
 student's timer for a section starts when they open it and uses that time.
 
-### Advanced: JSON
+### Editing questions and texts
 
-Under **Advanced: edit the test as JSON** the test can be edited directly; it is
-validated live (see `src/lib/test-schema.ts`). Upload audio and images in the
-editor's sidebar and paste the returned URL into `audioUrl` / `imageUrl`.
-Supported question types: `mcq`, `tfng`, `ynng`, `gap`, `matching`.
+Below the import, **Questions and texts** shows the whole test, one tab per
+section, and every part of it can be edited by hand. No JSON is needed.
+- Listening: section or part audio (upload, or paste a link).
+- Reading: texts with their paragraphs.
+- Grammar / Vocabulary: parts.
+- Writing: tasks with a picture and word limits, plus marking criteria.
+- Speaking: questions with preparation and answer times.
+
+Each part holds question groups: multiple choice, True/False/Not given,
+Yes/No/Not given, fill in the gap, and matching. In a group you add, remove or
+change questions, options and correct answers. The check under the editor lists
+anything left to fix in plain words (e.g. "Reading › Text 1 › Q14 › text: is
+empty"). **Renumber questions 1, 2, 3…** renumbers a section after big changes.
+Do it before students take the test, since their answers are stored by number.
+The content is still saved as JSON validated by `src/lib/test-schema.ts`.
 
 ### Classroom listening
 
 For exams where all students sit in one room, tick **Classroom listening** in
-the test editor (or set `listening.classroomMode: true`). Students' computers
-then play no audio and show only the questions. The teacher plays the recording
-through the room speakers from the **Classroom audio** player in the editor
-sidebar. A listening section with no `audioUrl` at all works the same way, so
+the test editor. Students' computers then play no audio and show only the
+questions. The teacher plays the recording through the room speakers from the
+**Classroom audio** player on the editor's Listening tab. A listening section with no `audioUrl` at all works the same way, so
 the teacher can also play the recording from a CD or USB stick.
 
 Suggested order in the room: students press **Start Listening** → the teacher

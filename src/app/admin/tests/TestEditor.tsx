@@ -10,6 +10,7 @@ import { countQuestions, type ExamFormat, testContentSchema } from "@/lib/test-s
 import type { Messages } from "@/i18n";
 import { fmt } from "@/i18n/fmt";
 import { AnswerKey } from "./AnswerKey";
+import { ContentEditor, describeIssue } from "./ContentEditor";
 import { deleteTest, saveTest, type SaveTestState } from "../actions";
 
 type Initial = {
@@ -66,7 +67,12 @@ function totalPoints(raw: Record<string, unknown>): number {
 }
 
 /** Interface texts, passed in by the server page in the chosen language. */
-export type EditorTexts = { editor: Messages["editor"]; common: Messages["common"]; answerKey: Messages["answerKey"] };
+export type EditorTexts = {
+  editor: Messages["editor"];
+  common: Messages["common"];
+  answerKey: Messages["answerKey"];
+  builder: Messages["builder"];
+};
 
 /** Vercel accepts at most 4.5 MB per request; leave room for the form fields. */
 const ONLINE_IMPORT_LIMIT = 4.4 * 1024 * 1024;
@@ -110,27 +116,38 @@ export function TestEditor({
         ok: false as const,
         errors: [
           ...(noAnswer ? [fmt(t.needAnswers, { n: noAnswer })] : []),
-          ...other.slice(0, 8).map((i) => `${i.path.join(".") || "content"}: ${i.message}`),
+          ...other.slice(0, 8).map((i) => describeIssue(i, json, LABEL, texts.builder)),
         ],
       };
     }
     return { ok: true as const, counts: countQuestions(r.data), data: r.data };
-  }, [content, t]);
+  }, [content, t, LABEL, texts.builder]);
 
-  function formatJson() {
-    try {
-      setContent(JSON.stringify(JSON.parse(content), null, 2));
-    } catch {}
+  /** Upload an audio or image file for the test; returns the URL students load it from. */
+  async function uploadMedia(file: File): Promise<string> {
+    if (directUpload) {
+      // Straight from the browser to Blob storage (no 4.5 MB request limit); served by /api/media/<name>.
+      const ext = extensionOf(file.name);
+      if (!MEDIA_TYPES[ext]) throw new Error(`.${ext || "?"}: ${t.mediaTypes}`);
+      const hex = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, "0")).join("");
+      const name = mediaFileName(file.name, hex);
+      await uploadToBlob(`media/${name}`, file, {
+        access: "public",
+        handleUploadUrl: "/api/upload/blob",
+        contentType: MEDIA_TYPES[ext],
+        multipart: file.size > 8 * 1024 * 1024,
+      });
+      return `/api/media/${name}`;
+    }
+    const body = new FormData();
+    body.append("file", file);
+    const res = await fetch("/api/upload", { method: "POST", body });
+    const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+    if (!res.ok || !data.url) throw new Error(data.error ?? t.uploadFailed);
+    return data.url;
   }
 
-  // Classroom listening: the teacher plays the recording through the room speakers.
-  const listening = check.ok ? check.data.listening : undefined;
-  const classroomMode = Boolean(listening?.classroomMode);
-  const listeningAudio = listening
-    ? [listening.audioUrl, ...listening.parts.map((p) => p.audioUrl)].filter((u): u is string => Boolean(u))
-    : [];
-
-  // The JSON as typed (even if it does not validate yet), to see which sections it has.
+  // The content as edited (even if it does not validate yet), to see which sections it has.
   const raw = useMemo(() => {
     try {
       const j: unknown = JSON.parse(content);
@@ -139,6 +156,15 @@ export function TestEditor({
       return null;
     }
   }, [content]);
+
+  // Classroom listening: the teacher plays the recording through the room speakers.
+  const listening = raw?.listening && typeof raw.listening === "object" ? (raw.listening as Record<string, unknown>) : undefined;
+  const classroomMode = Boolean(listening?.classroomMode);
+  const listeningAudio = listening
+    ? [listening.audioUrl, ...(Array.isArray(listening.parts) ? listening.parts : []).map((p) => (p as { audioUrl?: unknown })?.audioUrl)].filter(
+        (u): u is string => typeof u === "string" && u.length > 0,
+      )
+    : [];
 
   // IELTS (bands) or General English (points). Stored in the test content.
   const format: ExamFormat = raw?.format === "general" ? "general" : "ielts";
@@ -237,7 +263,7 @@ export function TestEditor({
   }
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[1fr_20rem]">
+    <div className="mx-auto max-w-5xl">
       <form
         onSubmit={(e) => {
         // Dispatch manually: a plain form action makes React reset the form afterwards,
@@ -514,38 +540,27 @@ export function TestEditor({
             />
           )}
 
-          <details className="border-t border-slate-100">
-            <summary className="cursor-pointer px-6 py-3 text-sm font-medium text-slate-600 select-none hover:text-slate-900">
-              {t.advanced}
-            </summary>
-            <div className="flex justify-end gap-1 px-5 pb-2">
-              <button type="button" onClick={formatJson} className={cx(ui.btn, ui.btnGhost, "px-3 py-1.5 text-xs")}>
-                {t.format}
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  confirm(t.loadSampleConfirm) &&
-                  setContent(format === "general" ? SAMPLE_GENERAL_JSON : SAMPLE_JSON)
-                }
-                className={cx(ui.btn, ui.btnGhost, "px-3 py-1.5 text-xs")}
-              >
-                {t.loadSample}
-              </button>
-            </div>
-            <textarea
-              name="content"
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              spellCheck={false}
-              aria-label={t.jsonAria}
-              className="block h-[36rem] w-full resize-y bg-slate-950 p-5 font-mono text-[13px] leading-relaxed text-slate-100 focus:outline-none"
-            />
-          </details>
+        </section>
+
+        {/* The test content travels with the form; it is edited visually below. */}
+        <input type="hidden" name="content" value={content} />
+        {raw && (
+          <ContentEditor
+            raw={raw}
+            onChange={(json) => setContent(JSON.stringify(json, null, 2))}
+            format={format}
+            t={texts.builder}
+            labels={LABEL}
+            upload={uploadMedia}
+            classroomAudio={classroomMode && listeningAudio.length > 0 ? <ClassroomAudio urls={listeningAudio} t={t} /> : undefined}
+          />
+        )}
+
+        <section className={cx(ui.card, "overflow-hidden")}>
           <div
             className={cx(
-              "border-t px-5 py-3 text-sm",
-              check.ok ? "border-emerald-100 bg-emerald-50 text-emerald-800" : "border-red-100 bg-red-50 text-red-700",
+              "px-5 py-3 text-sm",
+              check.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700",
             )}
             aria-live="polite"
           >
@@ -609,11 +624,6 @@ export function TestEditor({
         </div>
       </form>
 
-      <aside className="space-y-6">
-        {classroomMode && listeningAudio.length > 0 && <ClassroomAudio urls={listeningAudio} t={t} />}
-        <MediaUploader t={t} direct={directUpload} />
-        <FormatGuide title={t.jsonReference} />
-      </aside>
     </div>
   );
 }
@@ -632,137 +642,6 @@ function ClassroomAudio({ urls, t }: { urls: string[]; t: Messages["editor"] }) 
           </li>
         ))}
       </ol>
-    </section>
-  );
-}
-
-function MediaUploader({ t, direct }: { t: Messages["editor"]; direct: boolean }) {
-  const [uploads, setUploads] = useState<{ name: string; url: string }[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function upload(file: File) {
-    setBusy(true);
-    setError(null);
-    try {
-      let url: string;
-      if (direct) {
-        // Straight from the browser to Blob storage (no 4.5 MB request limit); served by /api/media/<name>.
-        const ext = extensionOf(file.name);
-        if (!MEDIA_TYPES[ext]) throw new Error(`.${ext || "?"}: ${t.mediaTypes}`);
-        const hex = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, "0")).join("");
-        const name = mediaFileName(file.name, hex);
-        await uploadToBlob(`media/${name}`, file, {
-          access: "public",
-          handleUploadUrl: "/api/upload/blob",
-          contentType: MEDIA_TYPES[ext],
-          multipart: file.size > 8 * 1024 * 1024,
-        });
-        url = `/api/media/${name}`;
-      } else {
-        const body = new FormData();
-        body.append("file", file);
-        const res = await fetch("/api/upload", { method: "POST", body });
-        const data = (await res.json()) as { url?: string; error?: string };
-        if (!res.ok || !data.url) throw new Error(data.error ?? t.uploadFailed);
-        url = data.url;
-      }
-      setUploads((u) => [{ name: file.name, url }, ...u]);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <section className={cx(ui.card, "p-5")}>
-      <h2 className="text-sm font-semibold text-slate-900">{t.media}</h2>
-      <p className="mt-1 text-xs text-slate-500">{t.mediaHelp}</p>
-      <label
-        className={cx(
-          "mt-4 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500 transition hover:border-indigo-300 hover:bg-indigo-50/40",
-          busy && "pointer-events-none opacity-60",
-        )}
-      >
-        <span className="font-medium text-slate-700">{busy ? t.uploading : t.chooseFile}</span>
-        <span className="mt-0.5 text-xs">{t.mediaTypes}</span>
-        <input
-          type="file"
-          accept="audio/*,image/*"
-          className="sr-only"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) void upload(f);
-            e.target.value = "";
-          }}
-        />
-      </label>
-      {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
-      {uploads.length > 0 && (
-        <ul className="mt-4 space-y-2">
-          {uploads.map((u) => (
-            <li key={u.url} className="rounded-lg bg-slate-50 p-2.5 text-xs">
-              <p className="truncate font-medium text-slate-700">{u.name}</p>
-              <div className="mt-1 flex items-center gap-2">
-                <code className="min-w-0 flex-1 truncate text-slate-500">{u.url}</code>
-                <button
-                  type="button"
-                  onClick={() => navigator.clipboard.writeText(u.url)}
-                  className="shrink-0 font-semibold text-indigo-600 hover:text-indigo-500"
-                >
-                  {t.copy}
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-/** Technical JSON notes stay in English (field names are English anyway). */
-function FormatGuide({ title }: { title: string }) {
-  const rows: [string, string][] = [
-    ["mcq", '{ n, prompt, options: ["…","…"], answer: "B" }'],
-    ["tfng / ynng", '{ n, prompt, answer: "TRUE" | "FALSE" | "NOT GIVEN" }'],
-    ["gap", '{ n, prompt: "Text ___ text", answer: ["word", "alt"] }'],
-    ["matching", 'options: [{ key: "i", text }], questions: [{ n, prompt, answer: "i" }]'],
-  ];
-  return (
-    <section className={cx(ui.card, "p-5 text-sm")}>
-      <h2 className="font-semibold text-slate-900">{title}</h2>
-      <p className="mt-1 text-xs text-slate-500">
-        Each group has <code>type</code>, <code>instructions</code> and <code>questions</code>. Number questions 1–40
-        within a section.
-      </p>
-      <dl className="mt-3 space-y-3">
-        {rows.map(([type, shape]) => (
-          <div key={type}>
-            <dt className="font-mono text-xs font-semibold text-indigo-700">{type}</dt>
-            <dd className="mt-0.5 font-mono text-[11px] leading-relaxed break-words text-slate-600">{shape}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="mt-4 text-xs text-slate-500">
-        Sections: <code>listening.parts[]</code> (with <code>audioUrl</code>), <code>reading.passages[]</code> (with{" "}
-        <code>paragraphs</code>), <code>writing.tasks[]</code>. Set <code>durationMinutes</code> on each.
-      </p>
-      <p className="mt-2 text-xs text-slate-500">
-        Classroom listening: set <code>listening.classroomMode: true</code>, or leave out every{" "}
-        <code>audioUrl</code>. Students then see only the questions.
-      </p>
-      <p className="mt-2 text-xs text-slate-500">
-        Speaking: <code>speaking.parts[]</code> with <code>prepSeconds</code>, <code>answerSeconds</code> and{" "}
-        <code>questions: [{"{ n, prompt }"}]</code>. Leave <code>writing</code> or <code>speaking</code> out (untick
-        them above) when they are not taken on the computer.
-      </p>
-      <p className="mt-2 text-xs text-slate-500">
-        General English: <code>format: &quot;general&quot;</code>, sections <code>grammar.parts[]</code> and{" "}
-        <code>vocabulary.parts[]</code> (groups like listening), <code>points</code> per section (default 20), and{" "}
-        <code>writing.rubric: [{"{ name, max }"}]</code> with <code>maxWords</code> on a task.
-      </p>
     </section>
   );
 }

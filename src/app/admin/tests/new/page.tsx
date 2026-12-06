@@ -13,7 +13,7 @@ export default async function NewTestPage() {
     <>
       <BackLink href="/admin/tests">{m.nav.tests}</BackLink>
       <PageHeader title={m.tests.newTitle} description={m.tests.newDesc} />
-      <TestEditor texts={{ editor: m.editor, common: m.common, answerKey: m.answerKey }}
+      <TestEditor texts={{ editor: m.editor, common: m.common, answerKey: m.answerKey, builder: m.builder }}
         directUpload={usesBlob()} />
     </>
   );
