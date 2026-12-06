@@ -10,6 +10,9 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/import": [
       "./node_modules/tesseract.js/src/**/*",
+      // The OCR worker thread's own dependencies (it is started from a file path, so nothing traces them).
+      "./node_modules/{bmp-js,idb-keyval,is-url,node-fetch,regenerator-runtime,wasm-feature-detect,zlibjs}/**/*",
+      "./node_modules/{whatwg-url,tr46,webidl-conversions}/**/*",
       "./node_modules/tesseract.js-core/*.{js,wasm}",
       "./node_modules/@tesseract.js-data/eng/4.0.0_best_int/*",
       "./node_modules/@napi-rs/canvas-linux-x64-gnu/**/*",
