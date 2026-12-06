@@ -450,6 +450,7 @@ export const en = {
   },
 
   users: {
+    addPanel: "Add students or staff",
     title: "Users",
     descAdmin: "Manage staff and student accounts.",
     descTeacher: "Manage student accounts.",

@@ -74,8 +74,26 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/user
           ))}
         </nav>
       )}
-      <div className="grid gap-8 xl:grid-cols-[1fr_22rem]">
-        <div className={cx(ui.card, "overflow-x-auto")}>
+      {/* The forms fold away above the list, so the list gets the full width. */}
+      <details className="group mb-6">
+        <summary
+          className={cx(
+            ui.btn,
+            ui.btnSecondary,
+            "inline-flex cursor-pointer list-none items-center gap-2 select-none [&::-webkit-details-marker]:hidden",
+          )}
+        >
+          {t.addPanel}
+          <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="size-4 transition group-open:rotate-180">
+            <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clipRule="evenodd" />
+          </svg>
+        </summary>
+        <div className="mt-4 grid items-start gap-6 lg:grid-cols-2">
+          <ImportStudentsForm texts={texts} />
+          <CreateUserForm canCreateStaff={me.role === "admin"} texts={texts} />
+        </div>
+      </details>
+      <div className={cx(ui.card, "overflow-x-auto")}>
           <table className="w-full">
             <thead className="border-b border-slate-100 bg-slate-50/70">
               <tr>
@@ -117,11 +135,6 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/user
               })}
             </tbody>
           </table>
-        </div>
-        <div className="space-y-6">
-          <ImportStudentsForm texts={texts} />
-          <CreateUserForm canCreateStaff={me.role === "admin"} texts={texts} />
-        </div>
       </div>
     </>
   );

@@ -22,6 +22,12 @@ async function login(page: Page, who: "teacher" | "student") {
   await page.waitForURL(who === "student" ? "**/student" : "**/admin");
 }
 
+/** The users page with its (folded) add-student and add-user forms opened. */
+async function openUserForms(page: Page) {
+  await page.goto("/admin/users");
+  await visible(page, "summary").filter({ hasText: "Add students or staff" }).click();
+}
+
 async function startSection(page: Page, name: string) {
   await visible(page, "button").filter({ hasText: `Start ${name}` }).click();
   await visible(page, "[role=timer]").waitFor();
@@ -119,7 +125,7 @@ test("General English: import → take → mark → result → export", async ({
 
 test("a temporary password must be changed before using the site", async ({ page }) => {
   await login(page, "teacher");
-  await page.goto("/admin/users");
+  await openUserForms(page);
   await visible(page, "#name").fill("New Student");
   await visible(page, "#login").fill("new.student@ielts.local");
   await visible(page, "#password").fill("temp1234");
@@ -146,7 +152,7 @@ test("a temporary password must be changed before using the site", async ({ page
 
 test("students added from a list sign in with their student ID", async ({ page }) => {
   await login(page, "teacher");
-  await page.goto("/admin/users");
+  await openUserForms(page);
   // As copied from Excel: row number, student ID, full name.
   await visible(page, "textarea[name=list]").fill("No\tStudent ID\tFull name\n1\tU2210345\tAliyev Vali\n2\tU2210346\tKarimova Dilnoza");
   await visible(page, "button").filter({ hasText: "Add students" }).click();
@@ -163,7 +169,7 @@ test("students added from a list sign in with their student ID", async ({ page }
 
   // One password for the whole list, kept as it is: straight to the student page, no way to change it.
   await login(page, "teacher");
-  await page.goto("/admin/users");
+  await openUserForms(page);
   await visible(page, "#bulk-password").fill("123456");
   await page.getByRole("checkbox", { name: "Students must choose their own password" }).uncheck();
   await visible(page, "textarea[name=list]").fill("U2210400\tToshmatov Ali");
@@ -184,7 +190,7 @@ test("exam rules: group, access code, one attempt, one computer, live view", asy
 
   /* A student in group G1, and a test only for G1 that needs a code. */
   await login(page, "teacher");
-  await page.goto("/admin/users");
+  await openUserForms(page);
   await visible(page, "#bulk-group").fill("G1");
   await visible(page, "textarea[name=list]").fill("U2299001\tRules Student");
   await visible(page, "button").filter({ hasText: "Add students" }).click();

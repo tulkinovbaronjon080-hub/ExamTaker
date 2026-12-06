@@ -448,6 +448,7 @@ export const uz: Messages = {
   },
 
   users: {
+    addPanel: "Talaba yoki xodim qo‘shish",
     title: "Foydalanuvchilar",
     descAdmin: "Xodimlar va talabalar hisoblarini boshqarish.",
     descTeacher: "Talabalar hisoblarini boshqarish.",
