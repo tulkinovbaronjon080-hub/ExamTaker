@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TIME_ZONE } from "@/lib/time";
 
 /** Shared class names so pages stay visually consistent. */
 export const ui = {
@@ -97,5 +98,5 @@ export function BackLink({ href, children }: { href: string; children: React.Rea
 
 export function formatDate(d: Date | null | undefined) {
   if (!d) return "—";
-  return new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" }).format(d);
+  return new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: TIME_ZONE }).format(d);
 }

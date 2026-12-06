@@ -1,6 +1,8 @@
 import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import ExcelJS from "exceljs";
 import { PASSWORDS } from "../playwright.config";
+import { dayIn } from "../src/lib/time";
 
 /**
  * The whole General English journey:
@@ -95,6 +97,17 @@ test("General English: import → take → mark → result → export", async ({
   const download = page.waitForEvent("download");
   await visible(page, "a").filter({ hasText: "Export to Excel" }).click();
   expect((await download).suggestedFilename()).toMatch(/^results-all-tests-\d{4}-\d{2}-\d{2}\.xlsx$/);
+
+  /* One-day Excel: today's submissions, named after the day. */
+  const dayDownload = page.waitForEvent("download");
+  await visible(page, "button").filter({ hasText: "Download Excel" }).click();
+  const dayFile = await dayDownload;
+  expect(dayFile.suggestedFilename()).toBe(`results-all-tests-${dayIn(new Date())}.xlsx`);
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.readFile(await dayFile.path());
+  const sheet = book.worksheets[0];
+  expect(sheet.rowCount).toBe(2); // header + the one student
+  expect(sheet.getRow(2).values).toContain("Graded");
 
   /* Student sees the total. */
   await login(page, "student");

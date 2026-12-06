@@ -1,6 +1,7 @@
 import { ATTEMPT_STATUSES, type Attempt, type AttemptStatus } from "@/db/schema";
 import { generalSections, generalTotal, includedSkills, isGeneral } from "./scoring";
 import type { TestContent } from "./test-schema";
+import { dayIn, startOfDay } from "./time";
 
 /* ------------------------------------------------------------------ */
 /* Filters shared by the Submissions page and the Excel export.         */
@@ -9,7 +10,7 @@ import type { TestContent } from "./test-schema";
 export type ResultFilters = {
   status: AttemptStatus | null;
   testId: number | null;
-  /** Inclusive, local time: start of the "from" day … end of the "to" day. */
+  /** Inclusive, in the platform's time zone: start of the "from" day … end of the "to" day. */
   from: Date | null;
   to: Date | null;
 };
@@ -18,32 +19,49 @@ type Params = Record<string, string | string[] | undefined>;
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
-/** "2026-12-05" → that day at 00:00 local time (null when not a real date). */
-export function parseDay(value: string): Date | null {
+/** "2026-12-05" → year, month (1–12) and day, or null when it is not a real date. */
+function dayParts(value: string): [number, number, number] | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!m) return null;
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  return d.getMonth() === Number(m[2]) - 1 ? d : null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  return new Date(Date.UTC(y, mo - 1, d)).getUTCMonth() === mo - 1 ? [y, mo, d] : null;
 }
 
+/** "2026-12-05" → that day at 00:00 in the platform's time zone (null when not a real date). */
+export function parseDay(value: string): Date | null {
+  const p = dayParts(value);
+  return p ? startOfDay(...p) : null;
+}
+
+/** The last millisecond of that day in the platform's time zone. */
+function endOfDay(value: string): Date | null {
+  const p = dayParts(value);
+  return p ? new Date(startOfDay(p[0], p[1], p[2] + 1).getTime() - 1) : null;
+}
+
+/** Filters from the query string. "day=2026-12-05" is short for from=to=that day. */
 export function parseResultFilters(params: Params): ResultFilters {
   const status = one(params.status);
   const testId = Number(one(params.test));
-  const from = parseDay(one(params.from));
-  const toDay = parseDay(one(params.to));
-  const to = toDay ? new Date(toDay.getFullYear(), toDay.getMonth(), toDay.getDate() + 1, 0, 0, 0, -1) : null;
+  const day = dayParts(one(params.day)) ? one(params.day) : null;
   return {
     status: (ATTEMPT_STATUSES as readonly string[]).includes(status) ? (status as AttemptStatus) : null,
     testId: Number.isInteger(testId) && testId > 0 ? testId : null,
-    from,
-    to,
+    from: parseDay(day ?? one(params.from)),
+    to: endOfDay(day ?? one(params.to)),
   };
 }
 
-/** "2026-12-05" for a date input. */
+/** "2026-12-05" for a date input: the day in the platform's time zone. */
 export function dayValue(d: Date | null): string {
-  if (!d) return "";
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return d ? dayIn(d) : "";
+}
+
+/** The single day the filters cover ("2026-12-05"), or null when they cover a range or no dates. */
+export function singleDay(f: ResultFilters): string | null {
+  if (!f.from || !f.to) return null;
+  const day = dayValue(f.from);
+  return dayValue(f.to) === day ? day : null;
 }
 
 /** The same filters as a query string (for links and the export URL). */

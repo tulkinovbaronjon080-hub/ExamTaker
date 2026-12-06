@@ -227,6 +227,12 @@ export const uz: Messages = {
     emptyTitle: "Hech narsa yo‘q",
     emptyDesc: "Bu filtrlarga mos topshiriq yo‘q.",
     grade: "Baholash →",
+    dayTitle: "Bir kunlik natijalar",
+    dayHelp: "O‘sha kuni testni topshirgan barcha talabalar va ularning ballari. Har bir test alohida varaqda; talabalar alifbo tartibida.",
+    day: "Kun",
+    dayExport: "Excel’ni yuklab olish",
+    ungraded: "Bulardan {n} tasi hali baholanmagan, shuning uchun ularning Writing/Speaking ballari yo‘q.",
+    showUngraded: "Ko‘rsatish",
   },
 
   attempt: {

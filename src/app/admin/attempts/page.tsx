@@ -7,7 +7,8 @@ import { db } from "@/db";
 import { type AttemptStatus, tests } from "@/db/schema";
 import { dateFormatter, getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
-import { dayValue, filtersToQuery, parseResultFilters } from "@/lib/result-table";
+import { fmt } from "@/i18n/fmt";
+import { dayValue, filtersToQuery, parseResultFilters, singleDay } from "@/lib/result-table";
 import { findResults } from "@/lib/results-query";
 
 export const metadata: Metadata = { title: "Submissions" };
@@ -23,6 +24,10 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
     db.select({ id: tests.id, title: tests.title }).from(tests).orderBy(desc(tests.createdAt)),
   ]);
   const narrowed = Boolean(filters.testId || filters.from || filters.to);
+  // The day the one-day export starts on: the filtered day, else today.
+  const today = singleDay(filters) ?? dayValue(new Date());
+  // Grading not finished yet among the shown submissions: the export would have gaps.
+  const ungraded = rows.filter((r) => r.attempt.status === "submitted").length;
 
   return (
     <>
@@ -35,6 +40,36 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
           </a>
         }
       />
+
+      {/* One-click Excel for everyone who took a test on a given day (downloads; the page stays). */}
+      <form method="get" action="/api/export" className={cx(ui.card, "mb-5 p-4")}>
+        <h2 className="font-semibold text-slate-900">{t.dayTitle}</h2>
+        <p className="mt-1 text-sm text-slate-500">{t.dayHelp}</p>
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <div className="min-w-56 flex-1">
+            <label htmlFor="d-test" className={ui.label}>
+              {m.common.test}
+            </label>
+            <select id="d-test" name="test" defaultValue={filters.testId ?? ""} className={ui.input}>
+              <option value="">{t.allTests}</option>
+              {testList.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.title}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="d-day" className={ui.label}>
+              {t.day}
+            </label>
+            <input id="d-day" name="day" type="date" required defaultValue={today} className={ui.input} />
+          </div>
+          <button type="submit" className={cx(ui.btn, ui.btnPrimary)}>
+            {t.dayExport}
+          </button>
+        </div>
+      </form>
 
       <form method="get" className={cx(ui.card, "mb-5 flex flex-wrap items-end gap-3 p-4")}>
         {filters.status && <input type="hidden" name="status" value={filters.status} />}
@@ -93,6 +128,14 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
           );
         })}
       </div>
+      {narrowed && ungraded > 0 && filters.status !== "submitted" && (
+        <p role="status" className="mb-5 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 ring-1 ring-amber-200">
+          {fmt(t.ungraded, { n: ungraded })}{" "}
+          <Link href={`/admin/attempts${filtersToQuery(filters, { status: "submitted" })}`} className="font-medium underline">
+            {t.showUngraded}
+          </Link>
+        </p>
+      )}
       {rows.length === 0 ? (
         <EmptyState title={t.emptyTitle} description={t.emptyDesc} />
       ) : (

@@ -1,7 +1,8 @@
 import ExcelJS from "exceljs";
 import { getCurrentUser } from "@/lib/auth";
-import { type Cell, type Column, dayValue, parseResultFilters, resultTable, sheetName } from "@/lib/result-table";
+import { type Cell, type Column, dayValue, parseResultFilters, resultTable, sheetName, singleDay } from "@/lib/result-table";
 import { findResults } from "@/lib/results-query";
+import { wallClock } from "@/lib/time";
 
 const NUM_FMT: Partial<Record<Column["kind"], string>> = {
   date: "dd.mm.yyyy hh:mm",
@@ -12,7 +13,8 @@ const NUM_FMT: Partial<Record<Column["kind"], string>> = {
 
 /**
  * Staff download submissions as an Excel workbook: GET /api/export?test=3&from=2026-12-01&to=2026-12-31&status=graded
- * One sheet per test, because IELTS and General English tests have different columns.
+ * (or ?day=2026-12-05 for everyone who took a test that day). One sheet per test, because IELTS
+ * and General English tests have different columns; students in alphabetical order.
  */
 export async function GET(request: Request) {
   const user = await getCurrentUser();
@@ -23,7 +25,11 @@ export async function GET(request: Request) {
   const filters = parseResultFilters(Object.fromEntries(new URL(request.url).searchParams));
   const results = await findResults(filters);
 
-  // Group by test, keeping the newest-first order inside each sheet.
+  // Group by test; inside each sheet, students in alphabetical order (then earliest attempt first).
+  results.sort(
+    (a, b) =>
+      a.studentName.localeCompare(b.studentName) || a.attempt.startedAt.getTime() - b.attempt.startedAt.getTime(),
+  );
   const byTest = new Map<number, { title: string; content: (typeof results)[number]["content"]; rows: typeof results }>();
   for (const r of results) {
     const entry = byTest.get(r.testId) ?? { title: r.testTitle, content: r.content, rows: [] };
@@ -40,7 +46,8 @@ export async function GET(request: Request) {
     const table = resultTable(content, rows);
     const sheet = book.addWorksheet(sheetName(title, taken), { views: [{ state: "frozen", ySplit: 1 }] });
     sheet.columns = table.columns.map((c) => ({ header: c.header, width: c.width, style: { numFmt: NUM_FMT[c.kind] } }));
-    sheet.addRows(table.rows.map((row) => row.map((v: Cell) => v ?? "")));
+    // Times as the platform's clock shows them (the server itself may run in UTC).
+    sheet.addRows(table.rows.map((row) => row.map((v: Cell) => (v instanceof Date ? wallClock(v) : (v ?? "")))));
     const header = sheet.getRow(1);
     header.font = { bold: true };
     header.alignment = { vertical: "middle", wrapText: true };
@@ -56,7 +63,8 @@ export async function GET(request: Request) {
   const buffer = await book.xlsx.writeBuffer();
   const only = filters.testId && byTest.size === 1 ? [...byTest.values()][0].title : "all-tests";
   const slug = only.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50) || "results";
-  const filename = `results-${slug}-${dayValue(new Date())}.xlsx`;
+  // A one-day export is named after that day, anything else after today.
+  const filename = `results-${slug}-${singleDay(filters) ?? dayValue(new Date())}.xlsx`;
 
   return new Response(buffer, {
     headers: {

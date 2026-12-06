@@ -246,6 +246,17 @@ status and the scores of that test's sections (bands for IELTS; points, total
 and % for General English). Endpoint: `GET /api/export` with the same filters
 (`?test=3&from=2026-09-01&to=2026-09-30&status=graded`), staff only.
 
+**Results for one day:** at the top of Submissions, pick the test (or all tests)
+and the day, then **Download Excel**: everyone who took the test that day, in
+alphabetical order, in a file named after the day
+(`results-<test>-2026-12-05.xlsx`; endpoint `?day=2026-12-05`). When filtered
+submissions still await grading, the page says how many, so you can finish
+grading before exporting.
+
+Days and times follow the platform's time zone, **Asia/Tashkent** by default
+(the server itself may run in UTC, as on Vercel). To change it, set
+`NEXT_PUBLIC_TIME_ZONE` (e.g. `Asia/Samarkand`) and rebuild.
+
 ## Backup
 
 ```bash

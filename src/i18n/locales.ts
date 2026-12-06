@@ -1,3 +1,5 @@
+import { TIME_ZONE } from "@/lib/time";
+
 /** Interface languages. The exam screens themselves stay in English. Safe to import from client components. */
 export const LOCALES = ["uz", "ru", "en"] as const;
 export type Locale = (typeof LOCALES)[number];
@@ -26,5 +28,5 @@ const DATE_LOCALE: Record<Locale, string> = { uz: "uz-Latn-UZ", ru: "ru-RU", en:
 
 export function formatDateIn(locale: Locale, d: Date | null | undefined): string {
   if (!d) return "—";
-  return new Intl.DateTimeFormat(DATE_LOCALE[locale], { dateStyle: "medium", timeStyle: "short" }).format(d);
+  return new Intl.DateTimeFormat(DATE_LOCALE[locale], { dateStyle: "medium", timeStyle: "short", timeZone: TIME_ZONE }).format(d);
 }

@@ -8,6 +8,7 @@ import {
   resultTable,
   type ResultRow,
   sheetName,
+  singleDay,
 } from "@/lib/result-table";
 import { SAMPLE_GENERAL, SAMPLE_TEST } from "@/lib/sample-test";
 import { testContentSchema } from "@/lib/test-schema";
@@ -43,10 +44,10 @@ describe("filters", () => {
     const f = parseResultFilters({ status: "graded", test: "3", from: "2026-12-01", to: "2026-12-31" });
     expect(f.status).toBe("graded");
     expect(f.testId).toBe(3);
-    expect(f.from).toEqual(new Date(2026, 11, 1));
+    // Days are in Tashkent time (UTC+5), whatever the server's own zone.
+    expect(f.from).toEqual(new Date("2026-11-30T19:00:00.000Z"));
     // "to" includes the whole last day.
-    expect(f.to?.getDate()).toBe(31);
-    expect(f.to?.getHours()).toBe(23);
+    expect(f.to).toEqual(new Date("2026-12-31T18:59:59.999Z"));
 
     expect(parseResultFilters({ status: "hacked", test: "-1", from: "yesterday" })).toEqual({
       status: null,
@@ -54,6 +55,16 @@ describe("filters", () => {
       from: null,
       to: null,
     });
+  });
+
+  it("takes day=… as a single whole day, and names it", () => {
+    const f = parseResultFilters({ day: "2026-12-05", from: "2026-01-01", to: "2026-12-31" });
+    expect(f.from).toEqual(new Date("2026-12-04T19:00:00.000Z"));
+    expect(f.to).toEqual(new Date("2026-12-05T18:59:59.999Z"));
+    expect(singleDay(f)).toBe("2026-12-05");
+    expect(filtersToQuery(f)).toBe("?from=2026-12-05&to=2026-12-05");
+    expect(singleDay(parseResultFilters({ from: "2026-12-01", to: "2026-12-05" }))).toBeNull();
+    expect(singleDay(parseResultFilters({ from: "2026-12-01" }))).toBeNull();
   });
 
   it("rejects impossible dates", () => {

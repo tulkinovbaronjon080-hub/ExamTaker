@@ -229,6 +229,12 @@ export const en = {
     emptyTitle: "Nothing here",
     emptyDesc: "No submissions match these filters.",
     grade: "Grade →",
+    dayTitle: "Results for one day",
+    dayHelp: "Everyone who took the test on that day, with their scores. Each test is a separate sheet; students are in alphabetical order.",
+    day: "Day",
+    dayExport: "Download Excel",
+    ungraded: "{n} of these submissions are not graded yet, so their Writing/Speaking scores are missing.",
+    showUngraded: "Show them",
   },
 
   attempt: {
