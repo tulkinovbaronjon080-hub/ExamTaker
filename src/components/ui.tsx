@@ -3,8 +3,9 @@ import { TIME_ZONE } from "@/lib/time";
 
 /** Shared class names so pages stay visually consistent. */
 export const ui = {
-  btn: "inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50",
-  btnPrimary: "bg-indigo-600 text-white shadow-sm hover:bg-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600",
+  // Every button variant shows the same keyboard focus ring.
+  btn: "inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-50",
+  btnPrimary: "bg-indigo-600 text-white shadow-sm hover:bg-indigo-500 active:bg-indigo-700",
   btnSecondary: "border border-slate-200 bg-white text-slate-800 shadow-sm hover:bg-slate-50",
   btnDanger: "border border-red-200 bg-white text-red-600 hover:bg-red-50",
   btnGhost: "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
@@ -50,7 +51,7 @@ const BADGE_TONES = {
 
 export function Badge({ tone = "gray", children }: { tone?: keyof typeof BADGE_TONES; children: React.ReactNode }) {
   return (
-    <span className={cx("inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset", BADGE_TONES[tone])}>
+    <span className={cx("inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset", BADGE_TONES[tone])}>
       {children}
     </span>
   );

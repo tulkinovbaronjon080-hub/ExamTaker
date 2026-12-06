@@ -5,7 +5,16 @@ import { setLanguage } from "@/app/actions/language";
 import { LOCALE_NAMES, LOCALES, type Locale } from "@/i18n/locales";
 
 /** Interface language picker (O‘zbekcha / Русский / English). Also keeps <html lang> in step. */
-export function LanguageSwitcher({ locale, label }: { locale: Locale; label: string }) {
+export function LanguageSwitcher({
+  locale,
+  label,
+  tone = "light",
+}: {
+  locale: Locale;
+  label: string;
+  /** "dark": on the dark sign-in page. */
+  tone?: "light" | "dark";
+}) {
   const [pending, start] = useTransition();
 
   useEffect(() => {
@@ -22,7 +31,11 @@ export function LanguageSwitcher({ locale, label }: { locale: Locale; label: str
         const next = e.target.value;
         start(() => setLanguage(next));
       }}
-      className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm font-medium text-slate-600 hover:border-slate-300 disabled:opacity-60"
+      className={
+        tone === "dark"
+          ? "rounded-lg border border-white/15 bg-white/5 px-2 py-1.5 text-sm font-medium text-slate-200 hover:border-white/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 disabled:opacity-60 [&>option]:bg-white [&>option]:text-slate-900"
+          : "rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm font-medium text-slate-600 hover:border-slate-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
+      }
     >
       {LOCALES.map((l) => (
         <option key={l} value={l}>

@@ -90,8 +90,10 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
         </div>
       </form>
 
+      {/* Narrows the list below (and the Excel export at the top of the page). */}
       <form method="get" className={cx(ui.card, "mb-5 flex flex-wrap items-end gap-3 p-4")}>
         {filters.status && <input type="hidden" name="status" value={filters.status} />}
+        <h2 className="basis-full font-semibold text-slate-900">{t.filterTitle}</h2>
         <div className="min-w-56 flex-1">
           <label htmlFor="f-test" className={ui.label}>
             {m.common.test}

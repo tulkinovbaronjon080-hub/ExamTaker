@@ -391,6 +391,7 @@ export const en = {
     emptyTitle: "Nothing here",
     emptyDesc: "No submissions match these filters.",
     grade: "Grade →",
+    filterTitle: "Find submissions",
     dayTitle: "Results for one day",
     dayHelp: "Everyone who took the test on that day, with their scores. Each test is a separate sheet; students are in alphabetical order.",
     day: "Day",

@@ -36,16 +36,23 @@ export default async function AdminOverview() {
   return (
     <>
       <PageHeader title={t.title} description={t.description} />
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-3 gap-3 sm:gap-4">
         {stats.map((s) => (
           <Link
             key={s.label}
             href={s.href}
-            className={cx(ui.card, "group p-5 transition hover:shadow-md", s.highlight && "ring-2 ring-amber-300")}
+            className={cx(
+              ui.card,
+              "group p-4 transition hover:shadow-md focus-visible:outline-2 focus-visible:outline-indigo-600 sm:p-5",
+              s.highlight && "ring-2 ring-amber-300",
+            )}
           >
-            <p className="text-sm text-slate-500">{s.label}</p>
-            <p className="mt-1 text-3xl font-bold tracking-tight text-slate-900 tabular-nums">{s.value}</p>
-            <p className="mt-3 text-xs font-medium text-indigo-600 opacity-0 transition group-hover:opacity-100">{m.common.open}</p>
+            <p className="text-xs text-slate-500 sm:text-sm">{s.label}</p>
+            <p className="mt-1 text-2xl font-bold tracking-tight text-slate-900 tabular-nums sm:text-3xl">{s.value}</p>
+            {/* A hover hint: pointer screens only (touch screens never hover). */}
+            <p className="mt-3 hidden text-xs font-medium text-indigo-600 opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100 sm:block">
+              {m.common.open}
+            </p>
           </Link>
         ))}
       </div>

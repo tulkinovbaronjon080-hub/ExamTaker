@@ -80,6 +80,7 @@ export default async function StudentDashboard() {
     .filter((m) => !isGeneral(m.content))
     .map((m) => m.attempt.overallBand ?? null)
     .filter((b): b is number => b != null);
+  const showBand = bands.length > 0 || available.some(({ test }) => !isGeneral(test.content));
   // Latest result: "83 / 100" for a General English test, otherwise the overall band.
   const latest = finished[0];
   const latestResult = !latest
@@ -98,9 +99,10 @@ export default async function StudentDashboard() {
         description={t.description}
       />
 
-      <div className="mb-10 grid gap-4 sm:grid-cols-3">
+      {/* The IELTS band only means something to students who take IELTS tests. */}
+      <div className={cx("mb-10 grid grid-cols-2 gap-3 sm:gap-4", showBand && "sm:grid-cols-3")}>
         <Stat label={t.completed} value={String(finished.length)} />
-        <Stat label={t.bestBand} value={bands.length ? Math.max(...bands).toFixed(1) : "—"} />
+        {showBand && <Stat label={t.bestBand} value={bands.length ? Math.max(...bands).toFixed(1) : "—"} />}
         <Stat label={t.latest} value={latestResult} />
       </div>
 
@@ -199,9 +201,9 @@ export default async function StudentDashboard() {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className={cx(ui.card, "p-5")}>
+    <div className={cx(ui.card, "p-4 sm:p-5")}>
       <p className="text-sm text-slate-500">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight text-slate-900 tabular-nums">{value}</p>
+      <p className="mt-1 text-2xl font-bold tracking-tight text-slate-900 tabular-nums sm:text-3xl">{value}</p>
     </div>
   );
 }

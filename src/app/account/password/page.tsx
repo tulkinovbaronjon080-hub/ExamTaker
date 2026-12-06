@@ -16,7 +16,7 @@ export default function PasswordPage() {
     <main className="flex min-h-dvh items-center justify-center p-6">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-xl bg-slate-950 text-sm font-black text-white">EP</span>
+          <span className="grid size-10 place-items-center rounded-xl bg-indigo-600 text-sm font-black text-white">EP</span>
           <span className="text-lg font-semibold">English Exam Platform</span>
         </div>
         <Suspense fallback={<div className="h-80 animate-pulse rounded-2xl bg-slate-100" />}>

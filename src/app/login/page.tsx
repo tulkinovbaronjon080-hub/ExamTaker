@@ -6,74 +6,104 @@ import { LoginForm } from "./LoginForm";
 
 export const metadata: Metadata = { title: "Sign in" };
 
+/**
+ * One dark canvas at every width: the story on the left (or above, on a phone) and the sign-in
+ * card on the right, so a narrow window keeps the brand instead of falling back to a bare form.
+ */
 export default function LoginPage() {
   return (
-    <div className="grid min-h-dvh lg:grid-cols-[1.1fr_1fr]">
-      <aside className="relative hidden overflow-hidden bg-slate-950 p-12 text-white lg:flex lg:flex-col">
-        <div className="pointer-events-none absolute -top-40 -left-40 size-[32rem] rounded-full bg-indigo-600/30 blur-3xl" />
-        <div className="pointer-events-none absolute -right-32 -bottom-48 size-[28rem] rounded-full bg-sky-500/20 blur-3xl" />
-        <div className="relative flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-xl bg-white text-sm font-black text-slate-950">EP</span>
-          <span className="text-lg font-semibold">English Exam Platform</span>
-        </div>
-        <Suspense fallback={<div className="relative mt-auto" />}>
-          <Hero />
-        </Suspense>
-      </aside>
+    <div className="relative isolate min-h-dvh overflow-hidden bg-slate-950 text-white">
+      {/* Light from the brand colours, and a faint exam-paper grid that fades out towards the edges. */}
+      <div aria-hidden className="pointer-events-none absolute -top-48 -left-40 -z-10 size-[36rem] rounded-full bg-indigo-600/30 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute -right-40 -bottom-56 -z-10 size-[32rem] rounded-full bg-sky-500/15 blur-3xl" />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 -z-10 opacity-60"
+        style={{
+          backgroundImage:
+            "linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px)",
+          backgroundSize: "44px 44px",
+          maskImage: "radial-gradient(ellipse 70% 60% at 30% 40%, black, transparent)",
+        }}
+      />
 
-      <main className="flex items-center justify-center p-6 sm:p-12">
-        <div className="w-full max-w-sm">
-          <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <span className="grid size-10 place-items-center rounded-xl bg-slate-950 text-sm font-black text-white">EP</span>
-            <span className="text-lg font-semibold">English Exam Platform</span>
-          </div>
-          <Suspense fallback={<div className="h-96 animate-pulse rounded-xl bg-slate-50" />}>
-            <SignInPanel />
+      <div className="mx-auto flex min-h-dvh max-w-6xl flex-col px-5 py-5 sm:px-10 sm:py-8">
+        <header className="flex items-center justify-between gap-4">
+          <span className="flex items-center gap-3">
+            <span className="grid size-10 place-items-center rounded-xl bg-indigo-500 text-sm font-black text-white shadow-[0_6px_20px_-6px_rgb(99_102_241/0.8)]">
+              EP
+            </span>
+            <span className="text-base font-semibold sm:text-lg">English Exam Platform</span>
+          </span>
+          <Suspense fallback={<span className="h-9 w-28 rounded-lg bg-white/5" />}>
+            <Language />
           </Suspense>
+        </header>
+
+        <div className="grid flex-1 items-center gap-8 py-8 sm:py-12 lg:grid-cols-[1fr_26rem] lg:gap-20">
+          <Suspense fallback={<div className="h-40" />}>
+            <Hero />
+          </Suspense>
+
+          <main className="w-full rounded-2xl bg-white p-6 text-slate-900 shadow-[0_32px_64px_-24px_rgb(2_6_23/0.7)] ring-1 ring-white/10 sm:p-8">
+            <Suspense fallback={<div className="h-80 animate-pulse rounded-xl bg-slate-50" />}>
+              <SignInPanel />
+            </Suspense>
+          </main>
         </div>
-      </main>
+
+        <Suspense fallback={null}>
+          <Disclaimer />
+        </Suspense>
+      </div>
     </div>
   );
 }
 
-/** The left-hand story, in the interface language. */
+async function Language() {
+  const [locale, m] = await Promise.all([getLocale(), getMessages()]);
+  return <LanguageSwitcher locale={locale} label={m.common.language} tone="dark" />;
+}
+
+/** The story, in the interface language. Below desktop width only the headline stays, above the card. */
 async function Hero() {
   const t = (await getMessages()).login;
   return (
-    <>
-      <div className="relative mt-auto max-w-lg">
-        <h1 className="text-4xl leading-tight font-bold tracking-tight">
-          {t.heroTitle} <span className="text-indigo-300">{t.heroAccent}</span>
-        </h1>
-        <ul className="mt-10 space-y-6">
-          {t.features.map(([title, text]) => (
-            <li key={title} className="flex gap-4">
-              <span className="mt-1 grid size-6 shrink-0 place-items-center rounded-full bg-indigo-500/20 text-xs text-indigo-200 ring-1 ring-indigo-400/40">
-                ✓
-              </span>
-              <div>
-                <p className="font-semibold">{title}</p>
-                <p className="mt-0.5 text-sm text-slate-400">{text}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <p className="relative mt-16 text-xs text-slate-500">{t.disclaimer}</p>
-    </>
+    <section className="max-w-xl">
+      <h1 className="text-3xl leading-[1.1] font-bold tracking-tight text-balance sm:text-4xl lg:text-5xl">
+        {t.heroTitle} <span className="text-indigo-300">{t.heroAccent}</span>
+      </h1>
+      <ul className="mt-10 hidden space-y-6 lg:block">
+        {t.features.map(([title, text]) => (
+          <li key={title} className="flex gap-4">
+            <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-indigo-500/15 text-indigo-300 ring-1 ring-indigo-400/30">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden className="size-3.5">
+                <path d="m4.5 10.5 3.5 3.5 7.5-8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
+            <div>
+              <p className="font-semibold">{title}</p>
+              <p className="mt-1 max-w-md text-sm leading-relaxed text-slate-400">{text}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
 async function SignInPanel() {
-  const [locale, m] = await Promise.all([getLocale(), getMessages()]);
+  const m = await getMessages();
   return (
     <>
-      <div className="mb-6 flex justify-end">
-        <LanguageSwitcher locale={locale} label={m.common.language} />
-      </div>
-      <h2 className="text-2xl font-bold tracking-tight text-slate-900">{m.login.welcome}</h2>
-      <p className="mt-1 text-sm text-slate-500">{m.login.subtitle}</p>
+      <h2 className="text-2xl font-bold tracking-tight">{m.login.welcome}</h2>
+      <p className="mt-1.5 text-sm text-slate-500">{m.login.subtitle}</p>
       <LoginForm t={m.login} />
     </>
   );
+}
+
+async function Disclaimer() {
+  const t = (await getMessages()).login;
+  return <p className="text-xs leading-relaxed text-slate-400">{t.disclaimer}</p>;
 }

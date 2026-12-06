@@ -389,6 +389,7 @@ export const uz: Messages = {
     emptyTitle: "Hech narsa yo‘q",
     emptyDesc: "Bu filtrlarga mos topshiriq yo‘q.",
     grade: "Baholash →",
+    filterTitle: "Ishlarni qidirish",
     dayTitle: "Bir kunlik natijalar",
     dayHelp: "O‘sha kuni testni topshirgan barcha talabalar va ularning ballari. Har bir test alohida varaqda; talabalar alifbo tartibida.",
     day: "Kun",

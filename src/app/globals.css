@@ -27,6 +27,24 @@ body {
   color: var(--foreground);
 }
 
+/* Browser surfaces in the platform's colours: selection, ticks and radios, and autofilled fields
+   (Chrome paints those light blue, which clashes with the white inputs). */
+:root {
+  accent-color: #4f46e5;
+}
+::selection {
+  background: rgb(79 70 229 / 0.18);
+  color: inherit;
+}
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #0f172a;
+  box-shadow: 0 0 0 1000px #fff inset, 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  caret-color: #0f172a;
+  transition: background-color 9999s ease-out 0s;
+}
+
 /* ------------------------------------------------------------------ */
 /* Exam themes                                                          */
 /* ------------------------------------------------------------------ */

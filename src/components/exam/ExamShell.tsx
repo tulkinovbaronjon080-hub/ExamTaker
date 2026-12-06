@@ -537,12 +537,13 @@ function Header({
   const critical = started && remaining <= 60_000;
 
   return (
-    <header className="relative z-30 flex h-16 shrink-0 items-center gap-4 border-b border-exam-border bg-exam-panel px-5">
+    <header className="relative z-30 flex h-16 shrink-0 items-center gap-2 border-b border-exam-border bg-exam-panel px-3 sm:gap-4 sm:px-5">
       <div className="flex min-w-0 items-center gap-3">
         <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-exam-accent text-sm font-black text-exam-accent-fg">
           IE
         </span>
-        <div className="min-w-0 leading-tight">
+        {/* On a phone the timer and buttons need the room (the name would be cut to a letter or two anyway). */}
+        <div className="hidden min-w-0 leading-tight sm:block">
           <p className="truncate text-sm font-semibold">{candidate.name}</p>
           <p className="truncate text-xs text-exam-subtle">
             {candidate.login} · {testTitle}
@@ -583,7 +584,7 @@ function Header({
             type="button"
             onClick={() => setMenuOpen((o) => !o)}
             aria-expanded={menuOpen}
-            className="rounded-lg border border-exam-border px-3 py-2 text-sm font-medium hover:bg-exam-muted"
+            className="rounded-lg border border-exam-border px-3 py-2 text-sm font-medium whitespace-nowrap hover:bg-exam-muted"
           >
             Settings
           </button>
@@ -637,7 +638,7 @@ function Header({
             type="button"
             onClick={onFinish}
             disabled={finishing}
-            className="rounded-lg bg-exam-accent px-4 py-2 text-sm font-semibold text-exam-accent-fg transition hover:opacity-90 disabled:opacity-50"
+            className="rounded-lg bg-exam-accent px-3 py-2 text-sm font-semibold whitespace-nowrap text-exam-accent-fg transition hover:opacity-90 disabled:opacity-50 sm:px-4"
           >
             {sectionNumber === totalSections ? "Submit test" : "Finish section"}
           </button>
