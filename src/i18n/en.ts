@@ -220,6 +220,8 @@ export const en = {
 
   builder: {
     title: "Questions and texts",
+    expand: "Open to edit",
+    collapse: "Close",
     help: "Everything students see, section by section: texts, audio, questions, options and correct answers. Problems are listed below as you type; press Save when it is ready.",
     empty: "Tick at least one section above.",
     sectionAudio: "Audio for the whole section",

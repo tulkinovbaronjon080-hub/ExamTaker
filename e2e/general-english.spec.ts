@@ -294,7 +294,11 @@ test("teachers edit texts and questions without JSON", async ({ page }) => {
   await visible(page, "#title").fill("Edited in the builder");
   await expect(page.locator("textarea[name=content]")).toHaveCount(0);
 
+  // The editor is folded until the teacher opens it.
   const panel = page.getByRole("tabpanel");
+  await expect(panel).toBeHidden();
+  await visible(page, "summary").filter({ hasText: "Questions and texts" }).click();
+  await expect(panel).toBeVisible();
   await page.getByRole("tab", { name: "Reading" }).click();
   await panel.getByLabel("Title").first().fill("The History of Tea");
 
@@ -315,6 +319,7 @@ test("teachers edit texts and questions without JSON", async ({ page }) => {
   await visible(page, "button").filter({ hasText: "Create test" }).click();
   await page.waitForURL(/\/admin\/tests\/\d+$/);
   await page.reload();
+  await visible(page, "summary").filter({ hasText: "Questions and texts" }).click();
   await page.getByRole("tab", { name: "Reading" }).click();
   await expect(panel.getByLabel("Title").first()).toHaveValue("The History of Tea");
   await expect(panel.getByPlaceholder("Sentence with the gap marked ___").last()).toHaveValue("Tea reached Europe in ___.");

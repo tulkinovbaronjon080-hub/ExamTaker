@@ -218,6 +218,8 @@ export const uz: Messages = {
 
   builder: {
     title: "Savollar va matnlar",
+    expand: "Tahrirlash uchun ochish",
+    collapse: "Yopish",
     help: "Talabalar ko‘radigan hamma narsa, bo‘limma-bo‘lim: matnlar, audio, savollar, variantlar va to‘g‘ri javoblar. Kamchiliklar yozish davomida pastda ko‘rsatiladi; tayyor bo‘lgach, Saqlash tugmasini bosing.",
     empty: "Yuqorida kamida bitta bo‘limni belgilang.",
     sectionAudio: "Butun bo‘lim uchun audio",

@@ -171,10 +171,23 @@ export function ContentEditor({
 
   return (
     <EditorContext.Provider value={{ raw, edit, t, format, upload }}>
-      <section className={cx(ui.card, "overflow-hidden")}>
-        <div className="border-b border-slate-100 px-6 pt-5">
-          <h2 className="text-sm font-semibold text-slate-900">{t.title}</h2>
-          <p className="mt-1 text-sm text-slate-500">{t.help}</p>
+      {/* Folded by default: most tests come from an imported file and only need the answer key above.
+          The fields stay mounted while folded, so nothing typed is lost. */}
+      <details className={cx(ui.card, "group overflow-hidden")}>
+        <summary className="flex cursor-pointer list-none items-start justify-between gap-4 px-6 py-5 select-none hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">{t.title}</h2>
+            <p className="mt-1 text-sm text-slate-500">{t.help}</p>
+          </div>
+          <span className="flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-indigo-600 ring-1 ring-indigo-200">
+            <span className="group-open:hidden">{t.expand}</span>
+            <span className="hidden group-open:inline">{t.collapse}</span>
+            <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="size-4 transition group-open:rotate-180">
+              <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clipRule="evenodd" />
+            </svg>
+          </span>
+        </summary>
+        <div className="border-b border-slate-100 border-t px-6">
           {present.length > 0 && (
             <div role="tablist" aria-label={t.title} className="-mb-px mt-4 flex flex-wrap gap-1">
               {present.map((k) => (
@@ -206,7 +219,7 @@ export function ContentEditor({
           {active === "speaking" && <SpeakingEditor />}
           {active && active !== "writing" && active !== "speaking" && <Renumber section={active} />}
         </div>
-      </section>
+      </details>
     </EditorContext.Provider>
   );
 }
