@@ -48,3 +48,6 @@ next-env.d.ts
 
 # design-hook cache
 /.impeccable/hook.cache.json
+
+.vercel
+.env*

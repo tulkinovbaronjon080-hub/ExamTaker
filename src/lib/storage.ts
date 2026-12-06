@@ -7,9 +7,10 @@ import { serveFile } from "./serve-file";
  * Where uploaded test media and speaking recordings are kept.
  *
  * - Local / classroom server: data/uploads and data/recordings on disk.
- * - Vercel (BLOB_READ_WRITE_TOKEN set): Vercel Blob. Test media are public blobs with
- *   unguessable names (the browser is redirected to them, so audio can stream and seek);
- *   recordings are private blobs that only our routes can read.
+ * - Vercel (BLOB_READ_WRITE_TOKEN set): a public Vercel Blob store. Every name carries 48 random
+ *   bits, so it cannot be guessed. Test media: the browser is redirected to the Blob CDN (audio
+ *   can stream and seek). Recordings: streamed through our route after the permission check,
+ *   so their storage address never reaches a browser.
  */
 export const usesBlob = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN);
 
@@ -19,14 +20,13 @@ export type Bucket = "uploads" | "recordings";
 // build's file tracing sees they stay inside data/ (otherwise it would ship the whole project).
 /** Blob pathname prefix; test media are uploaded straight from the browser to "media/<name>". */
 const PREFIX: Record<Bucket, string> = { uploads: "media/", recordings: "recordings/" };
-const ACCESS = { uploads: "public", recordings: "private" } as const;
 
 const blob = () => import("@vercel/blob");
 
 export async function saveFile(bucket: Bucket, name: string, data: Buffer, contentType: string): Promise<void> {
   if (usesBlob()) {
     const { put } = await blob();
-    await put(PREFIX[bucket] + name, data, { access: ACCESS[bucket], contentType, addRandomSuffix: false });
+    await put(PREFIX[bucket] + name, data, { access: "public", contentType, addRandomSuffix: false });
     return;
   }
   await mkdir(path.join(process.cwd(), "data", bucket), { recursive: true });
@@ -76,8 +76,8 @@ export async function fileResponse(
     if (!meta) return new Response("Not found", { status: 404 });
     return new Response(null, { status: 302, headers: { Location: meta.url, "Cache-Control": "private, max-age=300" } });
   }
-  // Private recordings are streamed through this route.
-  const file = await get(PREFIX[bucket] + name, { access: "private" }).catch(() => null);
+  // Recordings are streamed through this route (a few MB at most).
+  const file = await get(PREFIX[bucket] + name, { access: "public", useCache: false }).catch(() => null);
   if (!file || file.statusCode !== 200) return new Response("Not found", { status: 404 });
   return new Response(file.stream, {
     headers: { ...headers, "Content-Length": String(file.blob.size), "Accept-Ranges": "none" },
