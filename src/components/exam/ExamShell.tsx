@@ -493,8 +493,8 @@ export function ExamShell(props: ExamProps) {
       )}
 
       {(pending || timeUp) && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 backdrop-blur-sm">
-          <div className="rounded-xl bg-exam-panel px-8 py-6 text-center shadow-2xl">
+        <div className="animate-fade-in fixed inset-0 z-50 grid place-items-center bg-black/50 backdrop-blur-sm">
+          <div className="animate-pop-in rounded-xl bg-exam-panel px-8 py-6 text-center shadow-2xl">
             <p className="text-lg font-bold">{timeUp ? "Time is up" : "Submitting section…"}</p>
             <p className="mt-1 text-sm text-exam-subtle">Your answers are being saved. Please wait.</p>
           </div>
@@ -589,7 +589,7 @@ function Header({
             Settings
           </button>
           {menuOpen && (
-            <div className="absolute right-0 mt-2 w-64 rounded-xl border border-exam-border bg-exam-panel p-4 text-sm shadow-xl">
+            <div className="animate-pop-in absolute right-0 mt-2 w-64 origin-top-right rounded-xl border border-exam-border bg-exam-panel p-4 text-sm shadow-xl">
               <p className="mb-2 font-semibold">Text size</p>
               <div className="mb-4 grid grid-cols-3 gap-1">
                 {[
@@ -906,7 +906,8 @@ function BottomNav({
                         type="button"
                         onClick={() => onQuestion(n)}
                         aria-label={`Question ${n}${answered ? ", answered" : ""}${flagged.has(n) ? ", marked for review" : ""}`}
-                        className={`relative size-8 rounded-md border text-sm font-semibold tabular-nums transition ${
+                        // 32 px squares, packed 4 px apart: the hit area grows up and down only (44 px), never into a neighbour.
+                        className={`relative size-8 rounded-md border text-sm font-semibold tabular-nums transition before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[''] active:scale-95 motion-reduce:active:scale-100 ${
                           answered
                             ? "border-exam-accent bg-exam-accent text-exam-accent-fg"
                             : "border-exam-border bg-exam-panel hover:border-exam-accent"
@@ -977,9 +978,9 @@ function ConfirmFinish({
       role="dialog"
       aria-modal="true"
       aria-labelledby="finish-title"
-      className="fixed inset-0 z-40 grid place-items-center bg-black/50 p-4 backdrop-blur-sm"
+      className="animate-fade-in fixed inset-0 z-40 grid place-items-center bg-black/50 p-4 backdrop-blur-sm"
     >
-      <div className="w-full max-w-md rounded-2xl border border-exam-border bg-exam-panel p-6 shadow-2xl">
+      <div className="animate-pop-in w-full max-w-md rounded-2xl border border-exam-border bg-exam-panel p-6 shadow-2xl">
         <h2 id="finish-title" className="text-xl font-bold">
           {isLast ? "Submit your test?" : `Finish the ${sectionName} section?`}
         </h2>

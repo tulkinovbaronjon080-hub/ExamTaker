@@ -33,8 +33,8 @@ export function LanguageSwitcher({
       }}
       className={
         tone === "dark"
-          ? "rounded-lg border border-white/15 bg-white/5 px-2 py-1.5 text-sm font-medium text-slate-200 hover:border-white/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 disabled:opacity-60 [&>option]:bg-white [&>option]:text-slate-900"
-          : "rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm font-medium text-slate-600 hover:border-slate-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
+          ? "min-h-10 rounded-lg border border-white/15 bg-white/5 px-2 py-2 text-sm font-medium text-slate-200 hover:border-white/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 disabled:opacity-60 [&>option]:bg-white [&>option]:text-slate-900"
+          : "min-h-10 rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm font-medium text-slate-600 hover:border-slate-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
       }
     >
       {LOCALES.map((l) => (

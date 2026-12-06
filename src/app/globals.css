@@ -95,6 +95,26 @@ input:-webkit-autofill:focus {
   scrollbar-color: var(--exam-border) transparent;
 }
 
+/* Popovers and dialogs arrive instead of popping in: a short fade with a small rise.
+   With reduced motion only the fade stays. */
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); filter: blur(2px); }
+}
+.animate-fade-in {
+  animation: fade-in 160ms ease-out;
+}
+.animate-pop-in {
+  animation: pop-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-pop-in {
+    animation-name: fade-in;
+  }
+}
+
 @keyframes pulse-soft {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.55; }

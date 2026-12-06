@@ -14,7 +14,7 @@ export function LoginForm({ t }: { t: Messages["login"] }) {
   return (
     <form action={action} className="mt-8 space-y-5">
       {notice && !state.error && (
-        <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-200">
+        <p role="status" className="animate-pop-in rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-200">
           {notice}
         </p>
       )}
@@ -49,7 +49,7 @@ export function LoginForm({ t }: { t: Messages["login"] }) {
         />
       </div>
       {state.error && (
-        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200">
+        <p role="alert" className="animate-pop-in rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200">
           {state.error}
         </p>
       )}

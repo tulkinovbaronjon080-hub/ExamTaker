@@ -4,8 +4,9 @@ import { getLocale, getMessages } from "@/i18n/server";
 import { getCurrentUser, PASSWORD_PAGE } from "@/lib/auth";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 
+// At least 40 px tall, so it is easy to hit on a phone.
 const MENU_ITEM =
-  "rounded-lg px-2 py-1.5 text-sm font-medium whitespace-nowrap text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-indigo-600 sm:px-2.5";
+  "inline-flex min-h-10 items-center rounded-lg px-2 text-sm font-medium whitespace-nowrap text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-indigo-600 sm:px-2.5";
 
 /** Signed-in user, language, password and sign-out. Reads cookies, so render it inside <Suspense>. */
 export async function UserMenu() {

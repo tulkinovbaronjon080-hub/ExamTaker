@@ -3,8 +3,9 @@ import { TIME_ZONE } from "@/lib/time";
 
 /** Shared class names so pages stay visually consistent. */
 export const ui = {
-  // Every button variant shows the same keyboard focus ring.
-  btn: "inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-50",
+  // Every button variant shows the same keyboard focus ring, and gives a little under the finger
+  // (not for people who ask for less motion, nor on a disabled button).
+  btn: "inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 active:scale-[0.97] motion-reduce:active:scale-100 disabled:cursor-not-allowed disabled:active:scale-100 disabled:opacity-50",
   btnPrimary: "bg-indigo-600 text-white shadow-sm hover:bg-indigo-500 active:bg-indigo-700",
   btnSecondary: "border border-slate-200 bg-white text-slate-800 shadow-sm hover:bg-slate-50",
   btnDanger: "border border-red-200 bg-white text-red-600 hover:bg-red-50",
@@ -33,8 +34,8 @@ export function PageHeader({
   return (
     <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
-        {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}
+        <h1 className="text-2xl font-bold tracking-tight text-balance text-slate-900">{title}</h1>
+        {description && <p className="mt-1 text-sm text-pretty text-slate-500">{description}</p>}
       </div>
       {actions && <div className="flex gap-2">{actions}</div>}
     </div>

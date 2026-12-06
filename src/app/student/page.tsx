@@ -116,8 +116,8 @@ export default async function StudentDashboard() {
             const resumeId = inProgress.get(test.id);
             return (
               <article key={test.id} className={cx(ui.card, "flex flex-col p-6 transition hover:-translate-y-0.5 hover:shadow-md")}>
-                <h3 className="font-semibold text-slate-900">{test.title}</h3>
-                {test.description && <p className="mt-1 line-clamp-2 text-sm text-slate-500">{test.description}</p>}
+                <h3 className="font-semibold text-balance text-slate-900">{test.title}</h3>
+                {test.description && <p className="mt-1 line-clamp-2 text-sm text-pretty text-slate-500">{test.description}</p>}
                 <ul className="mt-4 flex flex-wrap gap-2">
                   {(["listening", "reading", "grammar", "vocabulary", "writing", "speaking"] as const).map((s) =>
                     test.content[s] ? (
