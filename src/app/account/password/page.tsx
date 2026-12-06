@@ -16,8 +16,8 @@ export default function PasswordPage() {
     <main className="flex min-h-dvh items-center justify-center p-6">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-xl bg-slate-950 text-sm font-black text-white">IE</span>
-          <span className="text-lg font-semibold">IELTS Exam Centre</span>
+          <span className="grid size-10 place-items-center rounded-xl bg-slate-950 text-sm font-black text-white">EP</span>
+          <span className="text-lg font-semibold">English Exam Platform</span>
         </div>
         <Suspense fallback={<div className="h-80 animate-pulse rounded-2xl bg-slate-100" />}>
           <PasswordPanel />
@@ -38,7 +38,7 @@ async function PasswordPanel() {
         {forced ? t.titleForced : t.title}
       </h1>
       <p className="mt-1 text-sm text-slate-500">
-        {forced ? fmt(t.helloForced, { name: user.name }) : fmt(t.signedInAs, { email: user.email })}
+        {forced ? fmt(t.helloForced, { name: user.name }) : fmt(t.signedInAs, { email: user.login })}
       </p>
       <PasswordForm t={t} saving={m.common.saving} />
       {forced ? (

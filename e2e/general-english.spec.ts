@@ -14,7 +14,7 @@ const visible = (page: Page, selector: string) => page.locator(`${selector} >> v
 async function login(page: Page, who: "teacher" | "student") {
   await page.context().clearCookies();
   await page.goto("/login");
-  await page.fill("#email", `${who}@ielts.local`);
+  await page.fill("#login", `${who}@ielts.local`);
   await page.fill("#password", who === "teacher" ? PASSWORDS.SEED_TEACHER_PASSWORD : PASSWORDS.SEED_STUDENT_PASSWORD);
   await page.click("button[type=submit]");
   await page.waitForURL(who === "student" ? "**/student" : "**/admin");
@@ -108,14 +108,14 @@ test("a temporary password must be changed before using the site", async ({ page
   await login(page, "teacher");
   await page.goto("/admin/users");
   await visible(page, "#name").fill("New Student");
-  await visible(page, "#email").fill("new.student@ielts.local");
+  await visible(page, "#login").fill("new.student@ielts.local");
   await visible(page, "#password").fill("temp1234");
   await visible(page, "button").filter({ hasText: "Create account" }).click();
   await expect(visible(page, "p").filter({ hasText: "Account created" })).toBeVisible();
 
   await page.context().clearCookies();
   await page.goto("/login");
-  await page.fill("#email", "new.student@ielts.local");
+  await page.fill("#login", "new.student@ielts.local");
   await page.fill("#password", "temp1234");
   await page.click("button[type=submit]");
   await page.waitForURL("**/account/password");
@@ -129,4 +129,22 @@ test("a temporary password must be changed before using the site", async ({ page
   await page.fill("#confirm", "my-own-password");
   await page.click("button[type=submit]");
   await page.waitForURL("**/student");
+});
+
+test("students added from a list sign in with their student ID", async ({ page }) => {
+  await login(page, "teacher");
+  await page.goto("/admin/users");
+  // As copied from Excel: row number, student ID, full name.
+  await visible(page, "textarea[name=list]").fill("No\tStudent ID\tFull name\n1\tU2210345\tAliyev Vali\n2\tU2210346\tKarimova Dilnoza");
+  await visible(page, "button").filter({ hasText: "Add students" }).click();
+  await expect(visible(page, "p").filter({ hasText: "Students added: 2" })).toBeVisible();
+  await expect(visible(page, "p").filter({ hasText: "Karimova Dilnoza" })).toBeVisible();
+
+  // The ID is the first password; case and spaces don't matter.
+  await page.context().clearCookies();
+  await page.goto("/login");
+  await page.fill("#login", "u22 10345");
+  await page.fill("#password", "U2210345");
+  await page.click("button[type=submit]");
+  await page.waitForURL("**/account/password");
 });

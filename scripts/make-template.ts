@@ -52,7 +52,7 @@ function paragraph(line: string): Paragraph {
 
 function write(file: string, title: string, lines: string[]) {
   const doc = new Document({
-    creator: "Exam Centre",
+    creator: "English Exam Platform",
     title,
     styles: { default: { document: { run: { font: "Calibri", size: 22 } } } },
     sections: [{ children: lines.filter((l, i) => l !== "" || lines[i - 1] !== "").map(paragraph) }],

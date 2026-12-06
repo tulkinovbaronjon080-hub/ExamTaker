@@ -14,7 +14,11 @@ export type SectionKey = (typeof SECTIONS)[number];
 export const users = sqliteTable("users", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
-  email: text("email").notNull().unique(),
+  /**
+   * How the user signs in: an email for staff, the student ID for students (see lib/students.ts).
+   * The database column is still called "email", so no migration was needed.
+   */
+  login: text("email").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
   role: text("role", { enum: ROLES }).notNull().default("student"),
   // Set when someone else chose the password (demo seed, admin create/reset):

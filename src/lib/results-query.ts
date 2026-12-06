@@ -19,7 +19,7 @@ export async function findResults(f: ResultFilters, limit?: number) {
       testTitle: tests.title,
       content: tests.content,
       studentName: users.name,
-      studentEmail: users.email,
+      studentLogin: users.login,
     })
     .from(attempts)
     .innerJoin(tests, eq(attempts.testId, tests.id))

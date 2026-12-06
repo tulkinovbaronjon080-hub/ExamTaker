@@ -10,26 +10,28 @@ import { fmt, type Messages } from "@/i18n";
 import { getMessages } from "@/i18n/server";
 import { endSession, getCurrentUser, PASSWORD_PAGE, startSession } from "@/lib/auth";
 import { homeFor } from "@/lib/session-token";
+import { normalizeLogin } from "@/lib/students";
 
+// Staff sign in with their email, students with their student ID.
 const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().email(),
+  login: z.string().transform(normalizeLogin).pipe(z.string().min(3).max(200)),
   password: z.string().min(1),
 });
 
 // Used when the email is unknown, so a failed login takes the same time either way.
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 10);
 
-export type LoginState = { error?: string; email?: string };
+export type LoginState = { error?: string; login?: string };
 
 export async function login(_prev: LoginState, formData: FormData): Promise<LoginState> {
   const t = (await getMessages()).login;
-  const parsed = loginSchema.safeParse({ email: formData.get("email"), password: formData.get("password") });
-  const email = String(formData.get("email") ?? "");
-  if (!parsed.success) return { error: t.invalid, email };
+  const parsed = loginSchema.safeParse({ login: formData.get("login") ?? "", password: formData.get("password") ?? "" });
+  const login = String(formData.get("login") ?? "");
+  if (!parsed.success) return { error: t.invalid, login };
 
-  const [user] = await db.select().from(users).where(eq(users.email, parsed.data.email)).limit(1);
+  const [user] = await db.select().from(users).where(eq(users.login, parsed.data.login)).limit(1);
   const ok = await bcrypt.compare(parsed.data.password, user?.passwordHash ?? DUMMY_HASH);
-  if (!user || !ok) return { error: t.incorrect, email };
+  if (!user || !ok) return { error: t.incorrect, login };
 
   await startSession(user);
   redirect(user.mustChangePassword ? PASSWORD_PAGE : homeFor(user.role));

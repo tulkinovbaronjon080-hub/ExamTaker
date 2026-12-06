@@ -6,7 +6,7 @@ import { db } from "@/db";
 import { type Role, type User, users } from "@/db/schema";
 import { homeFor, SESSION_COOKIE, SESSION_MAX_AGE, signSession, verifySession } from "./session-token";
 
-export type CurrentUser = Pick<User, "id" | "name" | "email" | "role" | "mustChangePassword">;
+export type CurrentUser = Pick<User, "id" | "name" | "login" | "role" | "mustChangePassword">;
 
 export const PASSWORD_PAGE = "/account/password";
 
@@ -19,7 +19,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     .select({
       id: users.id,
       name: users.name,
-      email: users.email,
+      login: users.login,
       role: users.role,
       mustChangePassword: users.mustChangePassword,
     })

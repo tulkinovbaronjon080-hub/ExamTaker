@@ -30,7 +30,7 @@ const DEMO_USERS = [
 async function main() {
   let adminId: number | undefined;
   for (const u of DEMO_USERS) {
-    const [existing] = await db.select().from(users).where(eq(users.email, u.email));
+    const [existing] = await db.select().from(users).where(eq(users.login, u.email));
     if (existing) {
       console.log(`• ${u.email} already exists`);
       if (u.role === "admin") adminId = existing.id;
@@ -48,7 +48,7 @@ async function main() {
       .insert(users)
       .values({
         name: u.name,
-        email: u.email,
+        login: u.email,
         role: u.role,
         passwordHash: await bcrypt.hash(password, 10),
         mustChangePassword: !fromEnv,

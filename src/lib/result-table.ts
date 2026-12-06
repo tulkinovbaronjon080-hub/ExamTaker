@@ -77,14 +77,14 @@ const SECTION_LABEL: Record<string, string> = {
   speaking: "Speaking",
 };
 
-export type ResultRow = { attempt: Attempt; studentName: string; studentEmail: string };
+export type ResultRow = { attempt: Attempt; studentName: string; studentLogin: string };
 export type Cell = string | number | Date | null;
 export type Column = { header: string; width: number; kind: "text" | "date" | "number" | "band" | "percent" };
 export type ResultTable = { columns: Column[]; rows: Cell[][] };
 
 const BASE: Column[] = [
   { header: "Student", width: 26, kind: "text" },
-  { header: "Email", width: 28, kind: "text" },
+  { header: "Student ID / email", width: 28, kind: "text" },
   { header: "Started", width: 17, kind: "date" },
   { header: "Submitted", width: 17, kind: "date" },
   { header: "Status", width: 17, kind: "text" },
@@ -92,7 +92,7 @@ const BASE: Column[] = [
 
 const baseCells = (r: ResultRow): Cell[] => [
   r.studentName,
-  r.studentEmail,
+  r.studentLogin,
   r.attempt.startedAt,
   r.attempt.submittedAt,
   STATUS_LABEL[r.attempt.status],

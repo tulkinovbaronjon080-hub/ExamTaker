@@ -13,8 +13,8 @@ export default function LoginPage() {
         <div className="pointer-events-none absolute -top-40 -left-40 size-[32rem] rounded-full bg-indigo-600/30 blur-3xl" />
         <div className="pointer-events-none absolute -right-32 -bottom-48 size-[28rem] rounded-full bg-sky-500/20 blur-3xl" />
         <div className="relative flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-xl bg-white text-sm font-black text-slate-950">IE</span>
-          <span className="text-lg font-semibold">IELTS Exam Centre</span>
+          <span className="grid size-10 place-items-center rounded-xl bg-white text-sm font-black text-slate-950">EP</span>
+          <span className="text-lg font-semibold">English Exam Platform</span>
         </div>
         <Suspense fallback={<div className="relative mt-auto" />}>
           <Hero />
@@ -24,8 +24,8 @@ export default function LoginPage() {
       <main className="flex items-center justify-center p-6 sm:p-12">
         <div className="w-full max-w-sm">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <span className="grid size-10 place-items-center rounded-xl bg-slate-950 text-sm font-black text-white">IE</span>
-            <span className="text-lg font-semibold">IELTS Exam Centre</span>
+            <span className="grid size-10 place-items-center rounded-xl bg-slate-950 text-sm font-black text-white">EP</span>
+            <span className="text-lg font-semibold">English Exam Platform</span>
           </div>
           <Suspense fallback={<div className="h-96 animate-pulse rounded-xl bg-slate-50" />}>
             <SignInPanel />

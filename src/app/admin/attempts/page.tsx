@@ -113,11 +113,11 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {rows.map(({ attempt: a, testTitle, content, studentName, studentEmail }) => (
+              {rows.map(({ attempt: a, testTitle, content, studentName, studentLogin }) => (
                 <tr key={a.id} className="hover:bg-slate-50/60">
                   <td className={ui.td}>
                     <p className="font-medium text-slate-900">{studentName}</p>
-                    <p className="text-xs text-slate-500">{studentEmail}</p>
+                    <p className="text-xs text-slate-500">{studentLogin}</p>
                   </td>
                   <td className={ui.td}>{testTitle}</td>
                   <td className={cx(ui.td, "whitespace-nowrap text-slate-500")}>{formatDate(a.submittedAt)}</td>

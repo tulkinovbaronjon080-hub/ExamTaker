@@ -4,7 +4,14 @@ import { useActionState, useEffect, useRef, useState, useTransition } from "reac
 import { cx, ui } from "@/components/ui";
 import type { Messages } from "@/i18n";
 import { fmt } from "@/i18n/fmt";
-import { createUser, deleteUser, resetPassword, type UserFormState } from "../actions";
+import {
+  createUser,
+  deleteUser,
+  importStudents,
+  type ImportStudentsState,
+  resetPassword,
+  type UserFormState,
+} from "../actions";
 
 /** Interface texts for the user forms, passed in by the server page. */
 export type UserTexts = { users: Messages["users"]; common: Messages["common"] };
@@ -22,16 +29,17 @@ export function CreateUserForm({ canCreateStaff, texts }: { canCreateStaff: bool
         <input id="name" name="name" required className={ui.input} />
       </div>
       <div>
-        <label htmlFor="email" className={ui.label}>
-          {common.email}
+        <label htmlFor="login" className={ui.label}>
+          {t.loginLabel}
         </label>
-        <input id="email" name="email" type="email" required className={ui.input} />
+        <input id="login" name="login" type="text" required autoCapitalize="none" spellCheck={false} className={ui.input} />
       </div>
       <div>
         <label htmlFor="password" className={ui.label}>
           {common.password}
         </label>
-        <input id="password" name="password" type="text" minLength={6} required className={ui.input} autoComplete="off" />
+        {/* Optional: for a student, an empty password means "use the student ID". */}
+        <input id="password" name="password" type="text" minLength={6} className={ui.input} autoComplete="off" />
         <p className="mt-1 text-xs text-slate-500">{t.shareHint}</p>
         <label className="mt-2 flex items-start gap-2 text-sm text-slate-700">
           <input type="checkbox" name="mustChange" defaultChecked className="mt-0.5 size-4 accent-indigo-600" />
@@ -56,6 +64,61 @@ export function CreateUserForm({ canCreateStaff, texts }: { canCreateStaff: bool
       {state.ok && <p className="text-sm text-emerald-700">{t.created}</p>}
       <button type="submit" disabled={pending} className={cx(ui.btn, ui.btnPrimary, "w-full")}>
         {pending ? t.creating : t.create}
+      </button>
+    </form>
+  );
+}
+
+/** Adds many students at once from a pasted list (two columns copied from Excel, or "ID, Name" lines). */
+export function ImportStudentsForm({ texts }: { texts: UserTexts }) {
+  const { users: t } = texts;
+  const [state, action, pending] = useActionState<ImportStudentsState, FormData>(importStudents, {});
+  const listRef = useRef<HTMLTextAreaElement>(null);
+
+  // Clear the list once it has been added, so it isn't submitted twice by accident.
+  useEffect(() => {
+    if (state.ok && listRef.current) listRef.current.value = "";
+  }, [state]);
+
+  return (
+    <form action={action} className={cx(ui.card, "h-fit space-y-3 p-5")}>
+      <h2 className="font-semibold text-slate-900">{t.bulkTitle}</h2>
+      <p className="text-xs leading-relaxed text-slate-500">{t.bulkHelp}</p>
+      <textarea
+        ref={listRef}
+        name="list"
+        aria-label={t.bulkTitle}
+        required
+        rows={8}
+        spellCheck={false}
+        placeholder={t.bulkPlaceholder}
+        className={cx(ui.input, "font-mono text-xs")}
+      />
+      {state.error && (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200">
+          {state.error}
+        </p>
+      )}
+      {state.ok && (
+        <div role="status" className="space-y-1 text-sm">
+          <p className="text-emerald-700">{fmt(t.bulkCreated, { n: state.created ?? 0 })}</p>
+          {!!state.existing?.length && (
+            <p className="text-amber-700">
+              {fmt(t.bulkExisting, { n: state.existing.length, ids: state.existing.join(", ") })}
+            </p>
+          )}
+          {!!state.duplicates?.length && (
+            <p className="text-amber-700">{fmt(t.bulkDuplicates, { ids: state.duplicates.join(", ") })}</p>
+          )}
+        </div>
+      )}
+      {!!state.unreadable?.length && (
+        <p className="text-sm text-red-700">
+          {fmt(t.bulkErrors, { lines: state.unreadable.map((e) => `${e.line}: “${e.text}”`).join("; ") })}
+        </p>
+      )}
+      <button type="submit" disabled={pending} className={cx(ui.btn, ui.btnPrimary, "w-full")}>
+        {pending ? t.bulkAdding : t.bulkSubmit}
       </button>
     </form>
   );

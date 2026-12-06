@@ -22,7 +22,7 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
   const row = await loadAttemptWithTest(Number(attemptId));
   if (!row) notFound();
   const { attempt, test } = row;
-  const [student] = await db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, attempt.userId));
+  const [student] = await db.select({ name: users.name, login: users.login }).from(users).where(eq(users.id, attempt.userId));
 
   const marked = QUESTION_SECTIONS.flatMap((s) => {
     const m = markSection(test.content, s, attempt.answers);
@@ -37,7 +37,7 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
         title={student?.name ?? t.studentFallback}
         description={fmt(t.description, {
           test: test.title,
-          email: student?.email ?? "",
+          email: student?.login ?? "",
           date: formatDate(attempt.submittedAt),
         })}
         actions={

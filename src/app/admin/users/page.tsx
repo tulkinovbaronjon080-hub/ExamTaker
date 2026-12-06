@@ -5,9 +5,12 @@ import { db } from "@/db";
 import { attempts, users } from "@/db/schema";
 import { dateFormatter, getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
-import { CreateUserForm, UserActions } from "./UserForms";
+import { CreateUserForm, ImportStudentsForm, UserActions } from "./UserForms";
 
 export const metadata: Metadata = { title: "Users" };
+
+// Adding a long student list (hashing hundreds of first passwords) can take a while.
+export const maxDuration = 120;
 
 const ROLE_TONE = { admin: "red", teacher: "blue", student: "gray" } as const;
 
@@ -49,7 +52,7 @@ export default async function UsersPage() {
                       <p className="font-medium text-slate-900">
                         {u.name} {u.id === me.id && <span className="text-xs font-normal text-slate-400">{m.common.you}</span>}
                       </p>
-                      <p className="text-xs text-slate-500">{u.email}</p>
+                      <p className="text-xs text-slate-500">{u.login}</p>
                       {u.mustChangePassword && (
                         <p className="mt-1 text-xs text-amber-700">{t.temporary}</p>
                       )}
@@ -66,7 +69,10 @@ export default async function UsersPage() {
             </tbody>
           </table>
         </div>
-        <CreateUserForm canCreateStaff={me.role === "admin"} texts={texts} />
+        <div className="space-y-6">
+          <ImportStudentsForm texts={texts} />
+          <CreateUserForm canCreateStaff={me.role === "admin"} texts={texts} />
+        </div>
       </div>
     </>
   );

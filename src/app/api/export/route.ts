@@ -32,7 +32,7 @@ export async function GET(request: Request) {
   }
 
   const book = new ExcelJS.Workbook();
-  book.creator = "IELTS Exam Centre";
+  book.creator = "English Exam Platform";
   book.created = new Date();
   const taken = new Set<string>();
 

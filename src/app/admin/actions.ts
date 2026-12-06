@@ -1,7 +1,7 @@
 "use server";
 
 import bcrypt from "bcryptjs";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -12,6 +12,7 @@ import { getMessages } from "@/i18n/server";
 import { loadAttemptWithTest } from "@/lib/attempts";
 import { requireUser } from "@/lib/auth";
 import { removeRecordings } from "@/lib/recordings";
+import { isEmailLogin, normalizeLogin, parseStudentList, STUDENT_ID } from "@/lib/students";
 import { generalTotal, isGeneral, overallFor, writingBand, writingRubric } from "@/lib/scoring";
 import { testContentSchema } from "@/lib/test-schema";
 
@@ -201,14 +202,31 @@ export async function deleteAttempt(attemptId: number) {
 /* Users                                                                */
 /* ------------------------------------------------------------------ */
 
-/** New-account checks, with errors in the interface language. */
+/**
+ * New-account checks, with errors in the interface language.
+ * Staff sign in with an email; students with their student ID (or an email).
+ */
 const newUserSchema = (t: Messages["users"]) =>
-  z.object({
-    name: z.string().trim().min(2, t.errName),
-    email: z.string().trim().toLowerCase().email(t.errEmail),
-    password: z.string().min(6, t.errPassword),
-    role: z.enum(ROLES),
-  });
+  z
+    .object({
+      name: z.string().trim().min(2, t.errName),
+      login: z.string().transform(normalizeLogin),
+      password: z.string(),
+      role: z.enum(ROLES),
+    })
+    .superRefine((d, ctx) => {
+      const email = isEmailLogin(d.login);
+      if (d.role !== "student" && !(email && z.email().safeParse(d.login).success)) {
+        ctx.addIssue({ code: "custom", message: t.errStaffEmail });
+      } else if (d.role === "student" && !(email ? z.email().safeParse(d.login).success : STUDENT_ID.test(d.login))) {
+        ctx.addIssue({ code: "custom", message: t.errLogin });
+      } else if (d.password !== "" && d.password.length < 6) {
+        ctx.addIssue({ code: "custom", message: t.errPassword });
+      } else if (d.password === "" && (d.role !== "student" || email)) {
+        // Only a student ID can stand in for the first password.
+        ctx.addIssue({ code: "custom", message: t.errPassword });
+      }
+    });
 
 export type UserFormState = { ok?: boolean; error?: string };
 
@@ -216,27 +234,81 @@ export async function createUser(_prev: UserFormState, formData: FormData): Prom
   const [me, m] = await Promise.all([staff(), getMessages()]);
   const t = m.users;
   const parsed = newUserSchema(t).safeParse({
-    name: formData.get("name"),
-    email: formData.get("email"),
-    password: formData.get("password"),
-    role: formData.get("role"),
+    name: formData.get("name") ?? "",
+    login: formData.get("login") ?? "",
+    password: formData.get("password") ?? "",
+    role: formData.get("role") ?? "",
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
-  const { name, email, password, role } = parsed.data;
+  const { name, login, role } = parsed.data;
   if (me.role !== "admin" && role !== "student") return { error: t.errTeacherOnlyStudents };
 
-  const [exists] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
+  const [exists] = await db.select({ id: users.id }).from(users).where(eq(users.login, login));
   if (exists) return { error: t.errExists };
 
+  // No password typed for a student: their student ID is the first one, and they must change it.
+  const idAsPassword = parsed.data.password === "";
   await db.insert(users).values({
     name,
-    email,
+    login,
     role,
-    passwordHash: await bcrypt.hash(password, 10),
-    mustChangePassword: formData.get("mustChange") === "on",
+    passwordHash: await bcrypt.hash(idAsPassword ? login : parsed.data.password, 10),
+    mustChangePassword: idAsPassword || formData.get("mustChange") === "on",
   });
   refresh();
   return { ok: true };
+}
+
+export type ImportStudentsState = {
+  ok?: boolean;
+  error?: string;
+  created?: number;
+  /** Student IDs that already have an account (left unchanged). */
+  existing?: string[];
+  /** Lines that could not be read. */
+  unreadable?: { line: number; text: string }[];
+  /** IDs listed more than once (added once). */
+  duplicates?: string[];
+};
+
+/**
+ * Staff add many students at once from a pasted list ("ID  Full name" per line, e.g. copied
+ * from Excel). Each student's first password is their student ID; they must choose their own
+ * at first sign-in. Students who already have an account are left as they are.
+ */
+export async function importStudents(_prev: ImportStudentsState, formData: FormData): Promise<ImportStudentsState> {
+  const [, m] = await Promise.all([staff(), getMessages()]);
+  const { students, errors, duplicates } = parseStudentList(String(formData.get("list") ?? ""));
+  if (students.length === 0) return { error: m.users.bulkEmpty, unreadable: errors };
+
+  const ids = students.map((s) => s.studentId);
+  const taken = new Set<string>();
+  for (let i = 0; i < ids.length; i += 500) {
+    const rows = await db
+      .select({ login: users.login })
+      .from(users)
+      .where(inArray(users.login, ids.slice(i, i + 500)));
+    for (const r of rows) taken.add(r.login);
+  }
+  const fresh = students.filter((s) => !taken.has(s.studentId));
+
+  // The first password (the ID) is public knowledge and must be changed, so a lighter hash is enough
+  // and keeps a few hundred students within a few seconds.
+  const values = [];
+  for (const s of fresh) {
+    values.push({
+      name: s.name,
+      login: s.studentId,
+      role: "student" as const,
+      passwordHash: await bcrypt.hash(s.studentId, 8),
+      mustChangePassword: true,
+    });
+  }
+  for (let i = 0; i < values.length; i += 100) {
+    await db.insert(users).values(values.slice(i, i + 100)).onConflictDoNothing();
+  }
+  refresh();
+  return { ok: true, created: values.length, existing: [...taken], unreadable: errors, duplicates };
 }
 
 /** Teachers may only manage students; admins manage everyone except themselves. */

@@ -1,6 +1,7 @@
-# IELTS Exam Centre
+# English Exam Platform
 
-Computer-delivered IELTS mock tests for a learning centre. Students take timed
+Computer-delivered English exams for university students: IELTS-style mock tests
+and General English course tests. Students take timed
 Listening, Reading and Writing sections in an interface modelled on the real
 computer-delivered test. Listening and Reading are marked automatically;
 teachers grade Writing (four criteria) and enter a Speaking band.
@@ -45,6 +46,22 @@ When staff create an account or reset a password, the user is asked to choose
 their own password at next sign-in (the box can be unticked when creating an
 account). The users list marks accounts that still have a temporary password.
 Anyone can change their password from the **Password** link in the header.
+
+### Students: sign in with the student ID
+
+Students sign in with their **student ID** (staff sign in with their email). IDs
+are not case-sensitive and spaces are ignored (`u22 10345` = `U2210345`).
+
+To add a whole group, open **Users → Add students from a list** and paste one
+student per line, the ID and the full name: copy the two columns straight from
+Excel, or type `2210345, Aliyev Vali`. A row-number column and a header row are
+ignored; surname and first name in separate columns are joined. Each student's
+first password is their **student ID**, and they must choose their own at first
+sign-in. Students who already have an account are left unchanged, and the form
+lists any line it could not read.
+
+To add one student, use **Add a user** with the student ID and leave the password
+empty (or type one).
 
 ### Language
 

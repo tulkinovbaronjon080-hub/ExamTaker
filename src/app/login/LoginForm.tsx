@@ -10,18 +10,20 @@ export function LoginForm({ t }: { t: Messages["login"] }) {
   return (
     <form action={action} className="mt-8 space-y-5">
       <div>
-        <label htmlFor="email" className={ui.label}>
+        <label htmlFor="login" className={ui.label}>
           {t.email}
         </label>
         <input
-          id="email"
-          name="email"
-          type="email"
+          id="login"
+          name="login"
+          type="text"
           autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
           required
-          defaultValue={state.email}
+          defaultValue={state.login}
           className={cx(ui.input, "py-2.5")}
-          placeholder="you@example.com"
+          placeholder={t.loginPlaceholder}
         />
       </div>
       <div>

@@ -36,7 +36,7 @@ const attempt = (over: Partial<Attempt> = {}): Attempt => ({
   gradedAt: null,
   ...over,
 });
-const row = (a: Attempt): ResultRow => ({ attempt: a, studentName: "Ali Valiyev", studentEmail: "ali@example.com" });
+const row = (a: Attempt): ResultRow => ({ attempt: a, studentName: "Ali Valiyev", studentLogin: "U2210345" });
 
 describe("filters", () => {
   it("parses valid values and ignores the rest", () => {
@@ -76,7 +76,7 @@ describe("resultTable", () => {
     const t = resultTable(lrw, [row(attempt())]);
     expect(t.columns.map((c) => c.header)).toEqual([
       "Student",
-      "Email",
+      "Student ID / email",
       "Started",
       "Submitted",
       "Status",

@@ -7,8 +7,8 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin", "cyr
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: { default: "IELTS Exam Centre", template: "%s · IELTS Exam Centre" },
-  description: "Computer-delivered IELTS mock tests for learning centres.",
+  title: { default: "English Exam Platform", template: "%s · English Exam Platform" },
+  description: "Computer-delivered English exams (IELTS-style and General English) for university students.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
