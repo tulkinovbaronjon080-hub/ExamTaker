@@ -31,6 +31,8 @@ async function PasswordPanel() {
   const [user, m] = await Promise.all([getCurrentUser(), getMessages()]);
   if (!user) redirect("/login");
   const forced = user.mustChangePassword;
+  // Students keep the password the staff gave them, unless staff asked them to choose their own.
+  if (user.role === "student" && !forced) redirect(homeFor(user.role));
   const t = m.account;
   return (
     <>

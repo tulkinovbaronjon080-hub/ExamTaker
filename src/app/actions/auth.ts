@@ -87,6 +87,8 @@ export type PasswordState = { error?: string; ok?: boolean };
 export async function changePassword(_prev: PasswordState, formData: FormData): Promise<PasswordState> {
   const me = await getCurrentUser();
   if (!me) redirect("/login");
+  // Students keep the password the staff gave them, unless staff asked them to choose their own.
+  if (me.role === "student" && !me.mustChangePassword) redirect(homeFor(me.role));
   const t = (await getMessages()).account;
   const parsed = changeSchema(t).safeParse({
     current: formData.get("current") ?? "",

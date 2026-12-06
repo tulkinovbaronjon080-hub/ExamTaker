@@ -160,6 +160,23 @@ test("students added from a list sign in with their student ID", async ({ page }
   await page.fill("#password", "U2210345");
   await page.click("button[type=submit]");
   await page.waitForURL("**/account/password");
+
+  // One password for the whole list, kept as it is: straight to the student page, no way to change it.
+  await login(page, "teacher");
+  await page.goto("/admin/users");
+  await visible(page, "#bulk-password").fill("123456");
+  await page.getByRole("checkbox", { name: "Students must choose their own password" }).uncheck();
+  await visible(page, "textarea[name=list]").fill("U2210400\tToshmatov Ali");
+  await visible(page, "button").filter({ hasText: "Add students" }).click();
+  await expect(visible(page, "p").filter({ hasText: "Students added: 1" })).toBeVisible();
+  await page.context().clearCookies();
+  await page.goto("/login");
+  await page.fill("#login", "U2210400");
+  await page.fill("#password", "123456");
+  await page.click("button[type=submit]");
+  await page.waitForURL("**/student");
+  await page.goto("/account/password");
+  await page.waitForURL("**/student");
 });
 
 test("exam rules: group, access code, one attempt, one computer, live view", async ({ page, browser }) => {

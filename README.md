@@ -60,6 +60,12 @@ first password is their **student ID**, and they must choose their own at first
 sign-in. Students who already have an account are left unchanged, and the form
 lists any line it could not read.
 
+Or type a **Password for everyone** (6+ characters) above the list. Untick
+*Students must choose their own password at first sign-in* to let them keep it:
+they go straight to their tests, and a student who was not asked to change the
+password cannot change it (staff can still reset it). Note that a password shared
+by everyone protects little: anyone who knows a classmate's ID can sign in as them.
+
 To add one student, use **Add a user** with the student ID and leave the password
 empty (or type one).
 

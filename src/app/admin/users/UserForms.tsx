@@ -81,6 +81,8 @@ export function ImportStudentsForm({ texts }: { texts: UserTexts }) {
   const { users: t } = texts;
   const [state, action, pending] = useActionState<ImportStudentsState, FormData>(importStudents, {});
   const listRef = useRef<HTMLTextAreaElement>(null);
+  // One password for the whole list (empty = each student's ID, changed at first sign-in).
+  const [sharedPassword, setSharedPassword] = useState("");
 
   // Clear the list once it has been added, so it isn't submitted twice by accident.
   useEffect(() => {
@@ -97,6 +99,28 @@ export function ImportStudentsForm({ texts }: { texts: UserTexts }) {
         </label>
         <input id="bulk-group" name="group" list="group-list" maxLength={40} className={ui.input} placeholder={t.groupPlaceholder} />
         <p className="mt-1 text-xs text-slate-500">{t.bulkGroupHelp}</p>
+      </div>
+      <div>
+        <label htmlFor="bulk-password" className={ui.label}>
+          {t.bulkPassword} <span className="font-normal text-slate-400">{texts.common.optional}</span>
+        </label>
+        <input
+          id="bulk-password"
+          name="password"
+          type="text"
+          minLength={6}
+          autoComplete="off"
+          value={sharedPassword}
+          onChange={(e) => setSharedPassword(e.target.value)}
+          className={ui.input}
+        />
+        <p className="mt-1 text-xs text-slate-500">{t.bulkPasswordHelp}</p>
+        {sharedPassword && (
+          <label className="mt-2 flex items-start gap-2 text-sm text-slate-700">
+            <input type="checkbox" name="mustChange" defaultChecked className="mt-0.5 size-4 accent-indigo-600" />
+            {t.bulkMustChange}
+          </label>
+        )}
       </div>
       <textarea
         ref={listRef}

@@ -342,13 +342,15 @@ export type ImportStudentsState = {
 
 /**
  * Staff add many students at once from a pasted list ("ID  Full name" per line, e.g. copied
- * from Excel). Each student's first password is their student ID; they must choose their own
- * at first sign-in. Students who already have an account are left as they are.
+ * from Excel). Each student's first password is their student ID (they must choose their own at
+ * first sign-in), or one password given for the whole list. Existing accounts keep their password.
  */
 export async function importStudents(_prev: ImportStudentsState, formData: FormData): Promise<ImportStudentsState> {
   const [, m] = await Promise.all([staff(), getMessages()]);
   const { students, errors, duplicates } = parseStudentList(String(formData.get("list") ?? ""));
   if (students.length === 0) return { error: m.users.bulkEmpty, unreadable: errors };
+  const shared = String(formData.get("password") ?? "");
+  if (shared && shared.length < 6) return { error: m.users.errPassword };
 
   const ids = students.map((s) => s.studentId);
   const taken = new Set<string>();
@@ -372,7 +374,12 @@ export async function importStudents(_prev: ImportStudentsState, formData: FormD
     }
   }
 
-  // The first password (the ID) is public knowledge and must be changed, so a lighter hash is enough
+  // Optional password for everyone in the list (otherwise each student's ID). The staff member
+  // decides whether students must choose their own at first sign-in; with the ID they always must.
+  const mustChange = !shared || formData.get("mustChange") === "on";
+  const sharedHash = shared ? await bcrypt.hash(shared, 10) : null;
+
+  // The ID as first password is public knowledge and must be changed, so a lighter hash is enough
   // and keeps a few hundred students within a few seconds.
   const values = [];
   for (const s of fresh) {
@@ -380,8 +387,8 @@ export async function importStudents(_prev: ImportStudentsState, formData: FormD
       name: s.name,
       login: s.studentId,
       role: "student" as const,
-      passwordHash: await bcrypt.hash(s.studentId, 8),
-      mustChangePassword: true,
+      passwordHash: sharedHash ?? (await bcrypt.hash(s.studentId, 8)),
+      mustChangePassword: mustChange,
       groupName,
     });
   }
