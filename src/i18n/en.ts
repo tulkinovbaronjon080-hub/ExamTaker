@@ -194,8 +194,7 @@ export const en = {
     recording: "Recording {n}",
     mediaTypes: "MP3, WAV, M4A, OGG, PNG, JPG, SVG · max 100 MB",
     uploadFailed: "Upload failed",
-    tooLargeOnline:
-      "This file is larger than 4.5 MB, the most the online server accepts for import. Save it as .docx, or split a scanned PDF into smaller files.",
+    tooLargeImport: "This file is larger than 20 MB. Save it as .docx, or split a scanned PDF into smaller files.",
     rulesTitle: "Rules for students",
     rulesHelp: "Who can take the test, when, and how many times. Staff can always open it to try it out.",
     maxAttempts: "Attempts per student",

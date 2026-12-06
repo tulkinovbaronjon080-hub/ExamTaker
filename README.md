@@ -98,8 +98,10 @@ The app runs on Vercel with a hosted database and file storage:
    `drizzle/`, creates the admin account (`admin@ielts.local`) and builds the app.
 
 Notes: demo accounts with public passwords are never created on a hosted
-database. On Vercel a file sent for import may be at most 4.5 MB (audio and
-images are uploaded straight to Blob, up to 100 MB). After changing
+database. Vercel accepts at most 4.5 MB per request, so on Vercel the editor
+uploads files straight from the browser to Blob storage: audio and images up to
+100 MB, Word/PDF files for import up to 20 MB (the importer reads the copy and
+deletes it). Speaking recordings are 64 kbps, about 2.4 MB for 5 minutes. After changing
 `src/db/schema.ts`, run `npx drizzle-kit generate` and commit the new migration.
 `npm run backup` is for the local SQLite setup; Turso keeps its own backups.
 

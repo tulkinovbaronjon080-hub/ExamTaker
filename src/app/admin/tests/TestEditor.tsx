@@ -4,7 +4,7 @@ import { startTransition, useActionState, useMemo, useRef, useState, useTransiti
 import { cx, ui } from "@/components/ui";
 import { SAMPLE_GENERAL, SAMPLE_SPEAKING, SAMPLE_TEST } from "@/lib/sample-test";
 import { upload as uploadToBlob } from "@vercel/blob/client";
-import { MEDIA_TYPES, mediaFileName, extensionOf } from "@/lib/media";
+import { extensionOf, IMPORT_TYPES, MAX_IMPORT_BYTES, MEDIA_TYPES, mediaFileName } from "@/lib/media";
 import { DEFAULT_RUBRIC, DEFAULT_SECTION_POINTS } from "@/lib/scoring";
 import { countQuestions, type ExamFormat, testContentSchema } from "@/lib/test-schema";
 import type { Messages } from "@/i18n";
@@ -97,9 +97,6 @@ export type EditorTexts = {
   answerKey: Messages["answerKey"];
   builder: Messages["builder"];
 };
-
-/** Vercel accepts at most 4.5 MB per request; leave room for the form fields. */
-const ONLINE_IMPORT_LIMIT = 4.4 * 1024 * 1024;
 
 export function TestEditor({
   test,
@@ -251,15 +248,32 @@ export function TestEditor({
   } | null>(null);
 
   async function importFile(file: File) {
-    if (directUpload && file.size > ONLINE_IMPORT_LIMIT) {
-      setImportInfo({ name: file.name, warnings: [], notes: [], error: t.tooLargeOnline });
+    if (file.size > MAX_IMPORT_BYTES) {
+      setImportInfo({ name: file.name, warnings: [], notes: [], error: t.tooLargeImport });
       return;
     }
     if (test && !confirm(fmt(t.replaceConfirm, { file: file.name }))) return;
     setImporting(true);
     try {
       const body = new FormData();
-      body.append("file", file);
+      if (directUpload) {
+        // Vercel accepts at most 4.5 MB per request, so the file goes straight to Blob storage
+        // first and the importer gets only its name (it deletes the copy once read).
+        const ext = extensionOf(file.name);
+        if (!IMPORT_TYPES[ext]) throw new Error(t.importFailed);
+        const hex = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, "0")).join("");
+        const name = mediaFileName(file.name, hex);
+        await uploadToBlob(`imports/${name}`, file, {
+          access: "public",
+          handleUploadUrl: "/api/upload/blob",
+          contentType: IMPORT_TYPES[ext],
+          multipart: file.size > 8 * 1024 * 1024,
+        });
+        body.append("blob", name);
+        body.append("name", file.name);
+      } else {
+        body.append("file", file);
+      }
       // IELTS template or a General English (university) test: read the document accordingly.
       body.append("format", format);
       const res = await fetch("/api/import", { method: "POST", body });

@@ -191,8 +191,7 @@ export const uz: Messages = {
     classroomAudioHelp: "Talabalar Start Listening tugmasini bosgandan keyin buni xonadagi karnay orqali qo‘ying.",
     recording: "{n}-yozuv",
     mediaTypes: "MP3, WAV, M4A, OGG, PNG, JPG, SVG · 100 MB gacha",
-    tooLargeOnline:
-      "Fayl 4,5 MB dan katta — onlayn server importda shundan kattasini qabul qilmaydi. Uni .docx qilib saqlang yoki skanerlangan PDF ni kichikroq fayllarga bo‘ling.",
+    tooLargeImport: "Fayl 20 MB dan katta. Uni .docx qilib saqlang yoki skanerlangan PDF ni kichikroq fayllarga bo‘ling.",
     uploadFailed: "Yuklab bo‘lmadi",
     rulesTitle: "Talabalar uchun qoidalar",
     rulesHelp: "Testni kim, qachon va necha marta topshira oladi. Xodimlar uni sinab ko‘rish uchun har doim ocha oladi.",

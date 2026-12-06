@@ -14,14 +14,32 @@ import { serveFile } from "./serve-file";
  */
 export const usesBlob = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN);
 
-export type Bucket = "uploads" | "recordings";
+/** imports: Word/PDF files on their way into the test importer (Blob only, deleted once read). */
+export type Bucket = "uploads" | "recordings" | "imports";
 
 // Local paths are written out as path.join(process.cwd(), "data", bucket, …) at each call so the
 // build's file tracing sees they stay inside data/ (otherwise it would ship the whole project).
 /** Blob pathname prefix; test media are uploaded straight from the browser to "media/<name>". */
-const PREFIX: Record<Bucket, string> = { uploads: "media/", recordings: "recordings/" };
+const PREFIX: Record<Bucket, string> = { uploads: "media/", recordings: "recordings/", imports: "imports/" };
 
 const blob = () => import("@vercel/blob");
+
+/** A file the browser uploaded straight to Blob storage, or null when it is missing or larger than maxBytes. */
+export async function readBlobFile(bucket: Bucket, name: string, maxBytes: number): Promise<Buffer | null> {
+  const { get } = await blob();
+  const file = await get(PREFIX[bucket] + name, { access: "public", useCache: false }).catch(() => null);
+  if (!file || file.statusCode !== 200 || file.blob.size > maxBytes) return null;
+  return Buffer.from(await new Response(file.stream).arrayBuffer());
+}
+
+/** Delete Blob files in `bucket` left over for more than `olderThanMs` (e.g. an import whose tab was closed). */
+export async function deleteStaleBlobFiles(bucket: Bucket, olderThanMs: number): Promise<void> {
+  const { list, del } = await blob();
+  const page = await list({ prefix: PREFIX[bucket], limit: 1000 });
+  const cutoff = Date.now() - olderThanMs;
+  const stale = page.blobs.filter((b) => new Date(b.uploadedAt).getTime() < cutoff).map((b) => b.pathname);
+  if (stale.length) await del(stale);
+}
 
 export async function saveFile(bucket: Bucket, name: string, data: Buffer, contentType: string): Promise<void> {
   if (usesBlob()) {

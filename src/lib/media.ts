@@ -14,6 +14,15 @@ export const MEDIA_TYPES: Record<string, string> = {
   svg: "image/svg+xml",
 };
 
+/** Word / PDF / text documents a test can be imported from, and the largest one accepted. */
+export const MAX_IMPORT_BYTES = 20 * 1024 * 1024;
+export const IMPORT_TYPES: Record<string, string> = {
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  doc: "application/msword",
+  pdf: "application/pdf",
+  txt: "text/plain",
+};
+
 /** Stored names look like "a1b2c3d4e5f6-my-audio.mp3". Anything else is rejected. */
 export const SAFE_NAME = /^[a-f0-9]{12}-[a-z0-9-]{1,60}\.([a-z0-9]{2,4})$/;
 
