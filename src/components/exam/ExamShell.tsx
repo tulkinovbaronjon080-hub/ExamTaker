@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import { beginSection, finishSection, reportLeave, saveAnswers } from "@/app/exam/actions";
+import { beginSection, finishSection, heartbeat, reportLeave, saveAnswers } from "@/app/exam/actions";
 import { Icon } from "@/components/icons";
 import { countWords } from "@/lib/scoring";
 import { ListeningPlayer } from "./ListeningPlayer";
@@ -180,6 +180,8 @@ export function ExamShell(props: ExamProps) {
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const failures = useRef(0);
   const [retryTick, setRetryTick] = useState(0);
+  // A failed request (no connection), as opposed to the server refusing a save for a closed section.
+  const [offline, setOffline] = useState(false);
   const flush = useCallback(async (): Promise<void> => {
     if (!dirty.current) return;
     dirty.current = false;
@@ -188,21 +190,25 @@ export function ExamShell(props: ExamProps) {
       retryTimer.current = null;
     }
     setSaveState("saving");
+    let res: Awaited<ReturnType<typeof saveAnswers>>;
     try {
-      const res = await saveAnswers(attemptId, section, answersRef.current);
-      if (!res.ok) throw new Error("not saved");
-      failures.current = 0;
-      setSaveState("saved");
+      res = await saveAnswers(attemptId, section, answersRef.current);
     } catch {
       dirty.current = true;
       failures.current += 1;
       setSaveState("error");
       const wait = Math.min(30_000, 5_000 * 2 ** (failures.current - 1));
+      setOffline(true);
       retryTimer.current = setTimeout(() => {
         retryTimer.current = null;
         setRetryTick((n) => n + 1);
       }, wait);
+      return;
     }
+    // The server answered. ok:false means the section has closed (its time is over): retrying cannot help.
+    failures.current = 0;
+    setOffline(false);
+    setSaveState(res.ok ? "saved" : "error");
   }, [attemptId, section]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- a retry timer or the "online" event fired
@@ -272,6 +278,16 @@ export function ExamShell(props: ExamProps) {
       window.removeEventListener("focus", back);
       document.removeEventListener("visibilitychange", onVisibility);
     };
+  }, [attemptId, deadline]);
+
+  // While the clock runs and the page is in view, tell the server the student is still here once a minute,
+  // so the teacher's Live page shows them as active while they read or listen.
+  useEffect(() => {
+    if (deadline == null) return;
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") heartbeat(attemptId).catch(() => {});
+    }, 60_000);
+    return () => clearInterval(id);
   }, [attemptId, deadline]);
 
   useEffect(() => {
@@ -406,7 +422,7 @@ export function ExamShell(props: ExamProps) {
         finishing={pending}
       />
 
-      {deadline != null && saveState === "error" && (
+      {deadline != null && saveState === "error" && offline && (
         <div
           role="alert"
           className="flex items-start gap-3 border-b border-exam-danger-border bg-exam-danger-bg px-5 py-2.5 text-sm text-exam-danger"

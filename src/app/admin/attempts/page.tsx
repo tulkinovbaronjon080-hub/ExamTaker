@@ -10,6 +10,7 @@ import { requireUser } from "@/lib/auth";
 import { fmt } from "@/i18n/fmt";
 import { dayValue, filtersToQuery, parseResultFilters, singleDay } from "@/lib/result-table";
 import { findResults } from "@/lib/results-query";
+import { closeExpiredAttempts } from "@/lib/attempts";
 import { studentGroups } from "@/lib/groups";
 import { TIME_ZONE } from "@/lib/time";
 import { ResultCell } from "@/components/results";
@@ -22,6 +23,8 @@ const dayLabel = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZon
 export default async function AttemptsPage({ searchParams }: PageProps<"/admin/attempts">) {
   const [, m, formatDate] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), dateFormatter()]);
   const t = m.submissions;
+  // Attempts whose time ran out while the student was away join the list as submitted.
+  await closeExpiredAttempts();
   const filters = parseResultFilters(await searchParams);
   const [rows, testList, groups] = await Promise.all([
     findResults(filters, 200),

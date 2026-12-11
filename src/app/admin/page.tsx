@@ -8,6 +8,7 @@ import { fmt } from "@/i18n";
 import { db } from "@/db";
 import { attempts, tests, users } from "@/db/schema";
 import { dateFormatter, getMessages } from "@/i18n/server";
+import { closeExpiredAttempts } from "@/lib/attempts";
 import { requireUser } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Overview" };
@@ -21,6 +22,8 @@ function nextTwoDays(): [Date, Date] {
 export default async function AdminOverview() {
   const [, m, formatDate] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), dateFormatter()]);
   const t = m.overview;
+  // So "waiting for grading" includes students whose time ran out after they left.
+  await closeExpiredAttempts();
 
   const [now, soon] = nextTwoDays();
   const [[students], [testCount], [awaiting], [live], closing, recent] = await Promise.all([

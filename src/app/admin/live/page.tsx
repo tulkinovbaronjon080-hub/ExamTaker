@@ -10,7 +10,7 @@ import { db } from "@/db";
 import { attempts, tests, users } from "@/db/schema";
 import { fmt } from "@/i18n";
 import { getMessages } from "@/i18n/server";
-import { availableSections, sectionDeadline, serverNow } from "@/lib/attempts";
+import { availableSections, closeExpiredAttempts, sectionDeadline, serverNow } from "@/lib/attempts";
 import { requireUser } from "@/lib/auth";
 import { studentGroups } from "@/lib/groups";
 import { dayIn, startOfDay } from "@/lib/time";
@@ -39,6 +39,8 @@ function clock(ms: number): string {
 export default async function LivePage({ searchParams }: PageProps<"/admin/live">) {
   const [, m] = await Promise.all([requireUser(["admin", "teacher"]), getMessages()]);
   const t = m.live;
+  // Students who left when their time ran out are submitted now, not shown as still taking the test.
+  await closeExpiredAttempts();
   const sp = await searchParams;
   const testId = Number(sp.test) || null;
   const group = typeof sp.group === "string" && sp.group ? sp.group : null;

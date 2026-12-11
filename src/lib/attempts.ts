@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, isNull, ne, or } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { db } from "@/db";
 import { type Attempt, attempts, SECTIONS, type SectionKey, type Test, tests } from "@/db/schema";
 import {
@@ -140,6 +140,26 @@ export async function syncExpiredSections(attempt: Attempt, content: TestContent
     current = await advanceSection(current, content);
   }
   return current;
+}
+
+/**
+ * Close the sections whose time has run out for every attempt in progress, so a student who closed the
+ * browser and never came back is not left "in progress" forever: when the last section has expired the
+ * attempt is submitted (with the answers autosave kept) and reaches the grading list. A student waiting
+ * on a section's instructions screen (its clock not started) is left alone and can still go on.
+ * Run when staff open Live, Submissions or the overview.
+ */
+export async function closeExpiredAttempts(): Promise<void> {
+  const running = await db
+    .select({ attempt: attempts, content: tests.content })
+    .from(attempts)
+    .innerJoin(tests, eq(attempts.testId, tests.id))
+    .where(and(eq(attempts.status, "in_progress"), isNotNull(attempts.sectionStartedAt)));
+  const now = Date.now();
+  for (const { attempt, content } of running) {
+    const deadline = sectionDeadline(attempt, content);
+    if (deadline != null && now > deadline + SAVE_GRACE_MS) await syncExpiredSections(attempt, content);
+  }
 }
 
 /** Merge answers for the current section only. Returns false if the section is closed. */

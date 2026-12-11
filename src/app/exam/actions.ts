@@ -96,6 +96,16 @@ export async function saveAnswers(attemptId: number, section: SectionKey, answer
 }
 
 /**
+ * The exam page is open and in view. Sent once a minute, so the Live page's "Last active" stays current
+ * while a student reads or listens without changing an answer (answers update it too, when saved).
+ */
+export async function heartbeat(attemptId: number) {
+  const { attempt } = await ownAttempt(attemptId);
+  if (attempt.status !== "in_progress" || !attempt.sectionStartedAt) return;
+  await db.update(attempts).set({ lastSeenAt: new Date() }).where(eq(attempts.id, attemptId));
+}
+
+/**
  * The student left the exam page (another tab or program) while a section was running.
  * Counted for the teacher; the exam itself goes on.
  */
