@@ -2,6 +2,7 @@
 
 import { createContext, Fragment, useContext } from "react";
 import type { PublicGroup } from "@/lib/test-schema";
+import { Icon } from "@/components/icons";
 
 type Props = {
   groups: PublicGroup[];
@@ -209,18 +210,21 @@ function QuestionShell({
         {n}
       </span>
       <div className="min-w-0 flex-1">{children}</div>
+      {/* Always visible (touch screens have no hover), quiet until used; a 44 px target. */}
       <button
         type="button"
         onClick={() => onToggleFlag(n)}
         aria-pressed={isFlagged}
+        aria-label={isFlagged ? `Question ${n}: remove review mark` : `Question ${n}: mark for review`}
         title={isFlagged ? "Remove review mark" : "Mark for review"}
-        className={`shrink-0 rounded-md px-2 py-1 text-xs font-medium transition ${
+        className={`-my-2 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition ${
           isFlagged
             ? "bg-exam-accent text-exam-accent-fg"
-            : "text-exam-subtle opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-exam-muted"
+            : "text-exam-subtle hover:bg-exam-muted hover:text-exam-fg"
         }`}
       >
-        {isFlagged ? "★ Review" : "☆ Review"}
+        <Icon name="flag" className="size-4" />
+        <span className="hidden sm:inline">Review</span>
       </button>
     </li>
   );

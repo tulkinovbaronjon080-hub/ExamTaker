@@ -33,7 +33,7 @@ export default async function StatsPage({ searchParams }: PageProps<"/admin/stat
   ]);
   const test = testList.find((x) => x.id === Number(sp.test)) ?? testList[0];
 
-  const where: SQL[] = test ? [eq(attempts.testId, test.id), ne(attempts.status, "in_progress")] : [];
+  const where: SQL[] = test ? [eq(attempts.testId, test.id), ne(attempts.status, "in_progress"), eq(users.role, "student")] : [];
   if (group) where.push(eq(users.groupName, group));
   const rows = test
     ? await db
@@ -107,7 +107,7 @@ export default async function StatsPage({ searchParams }: PageProps<"/admin/stat
                       <tr key={s.key} className={last ? "bg-slate-50/70 font-semibold" : undefined}>
                         <td className={ui.td}>
                           {s.key === "total" ? t.total : s.key === "overall" ? m.common.overall : m.common.sections[s.key]}
-                          <span className="ml-1 text-xs font-normal text-slate-400">
+                          <span className="ml-1 text-xs font-normal text-slate-500">
                             {s.outOf == null ? t.band : `/ ${formatPoints(s.outOf)}`}
                           </span>
                         </td>

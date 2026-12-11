@@ -1,5 +1,7 @@
 "use client";
 
+import { TEMP_PASSWORD_MIN } from "@/lib/passwords";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { cx, ui } from "@/components/ui";
 import type { Messages } from "@/i18n";
@@ -40,7 +42,7 @@ export function CreateUserForm({ canCreateStaff, texts }: { canCreateStaff: bool
           {common.password}
         </label>
         {/* Optional: for a student, an empty password means "use the student ID". */}
-        <input id="password" name="password" type="text" minLength={6} className={ui.input} autoComplete="off" />
+        <input id="password" name="password" type="text" minLength={TEMP_PASSWORD_MIN} className={ui.input} autoComplete="off" />
         <p className="mt-1 text-xs text-slate-500">{t.shareHint}</p>
         <label className="mt-2 flex items-start gap-2 text-sm text-slate-700">
           <input type="checkbox" name="mustChange" defaultChecked className="mt-0.5 size-4 accent-indigo-600" />
@@ -59,7 +61,7 @@ export function CreateUserForm({ canCreateStaff, texts }: { canCreateStaff: bool
       </div>
       <div>
         <label htmlFor="group" className={ui.label}>
-          {t.group} <span className="font-normal text-slate-400">{common.optional}</span>
+          {t.group} <span className="font-normal text-slate-500">{common.optional}</span>
         </label>
         <input id="group" name="group" list="group-list" maxLength={40} className={ui.input} placeholder={t.groupPlaceholder} />
       </div>
@@ -95,20 +97,20 @@ export function ImportStudentsForm({ texts }: { texts: UserTexts }) {
       <p className="text-xs leading-relaxed text-slate-500">{t.bulkHelp}</p>
       <div>
         <label htmlFor="bulk-group" className={ui.label}>
-          {t.group} <span className="font-normal text-slate-400">{texts.common.optional}</span>
+          {t.group} <span className="font-normal text-slate-500">{texts.common.optional}</span>
         </label>
         <input id="bulk-group" name="group" list="group-list" maxLength={40} className={ui.input} placeholder={t.groupPlaceholder} />
         <p className="mt-1 text-xs text-slate-500">{t.bulkGroupHelp}</p>
       </div>
       <div>
         <label htmlFor="bulk-password" className={ui.label}>
-          {t.bulkPassword} <span className="font-normal text-slate-400">{texts.common.optional}</span>
+          {t.bulkPassword} <span className="font-normal text-slate-500">{texts.common.optional}</span>
         </label>
         <input
           id="bulk-password"
           name="password"
           type="text"
-          minLength={6}
+          minLength={TEMP_PASSWORD_MIN}
           autoComplete="off"
           value={sharedPassword}
           onChange={(e) => setSharedPassword(e.target.value)}
@@ -179,6 +181,7 @@ export function UserActions({
   const { users: t, common } = texts;
   const [open, setOpen] = useState<false | "password" | "group">(false);
   const [deleting, startDelete] = useTransition();
+  const [confirmUI, ask] = useConfirm();
   const [state, action, pending] = useActionState<UserFormState, FormData>(resetPassword, {});
   const [groupState, groupAction, groupPending] = useActionState<UserFormState, FormData>(setUserGroup, {});
   const inputRef = useRef<HTMLInputElement>(null);
@@ -220,7 +223,7 @@ export function UserActions({
           ref={inputRef}
           name="password"
           type="text"
-          minLength={6}
+          minLength={TEMP_PASSWORD_MIN}
           required
           placeholder={t.newPassword}
           aria-label={fmt(t.newPasswordFor, { name })}
@@ -250,13 +253,16 @@ export function UserActions({
       <button
         type="button"
         disabled={deleting}
-        onClick={() => {
-          if (confirm(fmt(t.deleteConfirm, { name }))) startDelete(() => deleteUser(userId));
+        onClick={async () => {
+          if (await ask({ message: fmt(t.deleteConfirm, { name }), confirmLabel: common.delete, cancelLabel: common.cancel, danger: true })) {
+            startDelete(() => deleteUser(userId));
+          }
         }}
-        className={cx(ui.btn, "px-2.5 py-1.5 text-xs text-red-600 hover:bg-red-50")}
+        className={cx(ui.btn, "px-2.5 py-1.5 text-xs text-red-700 hover:bg-red-50")}
       >
         {common.delete}
       </button>
+      {confirmUI}
     </div>
   );
 }

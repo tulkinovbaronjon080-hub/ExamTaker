@@ -1,13 +1,14 @@
-import { count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Badge, cx, EmptyState, PageHeader, ui } from "@/components/ui";
+import { Badge, cx, EmptyState, PageHeader, ui, SectionChip } from "@/components/ui";
 import { db } from "@/db";
-import { attempts, tests } from "@/db/schema";
+import { attempts, tests, users } from "@/db/schema";
 import { fmt } from "@/i18n";
 import { dateFormatter, getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { countQuestions } from "@/lib/test-schema";
+import { PreviewButton } from "./PreviewButton";
 import { PublishToggle } from "./PublishToggle";
 
 export const metadata: Metadata = { title: "Tests" };
@@ -21,6 +22,24 @@ export default async function TestsPage() {
     .leftJoin(attempts, eq(attempts.testId, tests.id))
     .groupBy(tests.id)
     .orderBy(desc(tests.updatedAt));
+  // Students in a test right now, so hiding it can say who is affected.
+  const liveRows = await db
+    .select({ testId: attempts.testId, n: count(attempts.id) })
+    .from(attempts)
+    .innerJoin(users, eq(attempts.userId, users.id))
+    .where(and(eq(attempts.status, "in_progress"), eq(users.role, "student")))
+    .groupBy(attempts.testId);
+  const live = new Map(liveRows.map((r) => [r.testId, r.n]));
+  const toggleLabels = {
+    on: tt.published,
+    off: tt.draft,
+    unpublishLive: tt.unpublishLive,
+    unpublishConfirm: tt.unpublishConfirm,
+    nowHidden: tt.nowHidden,
+    nowVisible: tt.nowVisible,
+    undo: tt.undo,
+    cancel: m.common.cancel,
+  };
 
   return (
     <>
@@ -44,7 +63,37 @@ export default async function TestsPage() {
           }
         />
       ) : (
-        <div className={cx(ui.card, "overflow-x-auto")}>
+        <>
+        {/* Phones: one card per test, with the publish switch and Try it in reach. */}
+        <ul className="space-y-3 sm:hidden">
+          {rows.map(({ test: t, attempts: n }) => {
+            const c = countQuestions(t.content);
+            return (
+              <li key={t.id} className={cx(ui.card, "p-4")}>
+                <Link href={`/admin/tests/${t.id}`} className="font-semibold text-slate-900 hover:text-indigo-700">
+                  {t.title}
+                </Link>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  {t.content.format === "general" ? m.common.general : m.common.ielts} · {tt.colAttempts}: {n} ·{" "}
+                  {formatDate(t.updatedAt)}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {c.listening > 0 && <SectionChip section="listening">L · {c.listening}Q</SectionChip>}
+                  {c.reading > 0 && <SectionChip section="reading">R · {c.reading}Q</SectionChip>}
+                  {c.grammar > 0 && <SectionChip section="grammar">G · {c.grammar}Q</SectionChip>}
+                  {c.vocabulary > 0 && <SectionChip section="vocabulary">V · {c.vocabulary}Q</SectionChip>}
+                  {c.writing > 0 && <SectionChip section="writing">W · {fmt(tt.tasks, { n: c.writing })}</SectionChip>}
+                  {c.speaking > 0 && <SectionChip section="speaking">S · {c.speaking}Q</SectionChip>}
+                </div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                  <PublishToggle testId={t.id} published={t.published} live={live.get(t.id) ?? 0} labels={toggleLabels} />
+                  <PreviewButton testId={t.id} label={tt.preview} help={tt.previewHelp} compact />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <div className={cx(ui.card, "hidden overflow-x-auto sm:block")}>
           <table className="w-full">
             <thead className="border-b border-slate-100 bg-slate-50/70">
               <tr>
@@ -67,21 +116,22 @@ export default async function TestsPage() {
                     </td>
                     <td className={ui.td}>
                       <div className="flex flex-wrap gap-1.5">
-                        <Badge tone={t.content.format === "general" ? "green" : "blue"}>
-                          {t.content.format === "general" ? m.common.general : m.common.ielts}
-                        </Badge>
-                        {c.listening > 0 && <Badge tone="blue">L · {c.listening}Q</Badge>}
-                        {c.reading > 0 && <Badge tone="green">R · {c.reading}Q</Badge>}
-                        {c.grammar > 0 && <Badge>G · {c.grammar}Q</Badge>}
-                        {c.vocabulary > 0 && <Badge>V · {c.vocabulary}Q</Badge>}
-                        {c.writing > 0 && <Badge>W · {fmt(tt.tasks, { n: c.writing })}</Badge>}
-                        {c.speaking > 0 && <Badge tone="amber">S · {c.speaking}Q</Badge>}
+                        <Badge>{t.content.format === "general" ? m.common.general : m.common.ielts}</Badge>
+                        {c.listening > 0 && <SectionChip section="listening">L · {c.listening}Q</SectionChip>}
+                        {c.reading > 0 && <SectionChip section="reading">R · {c.reading}Q</SectionChip>}
+                        {c.grammar > 0 && <SectionChip section="grammar">G · {c.grammar}Q</SectionChip>}
+                        {c.vocabulary > 0 && <SectionChip section="vocabulary">V · {c.vocabulary}Q</SectionChip>}
+                        {c.writing > 0 && <SectionChip section="writing">W · {fmt(tt.tasks, { n: c.writing })}</SectionChip>}
+                        {c.speaking > 0 && <SectionChip section="speaking">S · {c.speaking}Q</SectionChip>}
                       </div>
                     </td>
                     <td className={cx(ui.td, "text-center tabular-nums")}>{n}</td>
                     <td className={cx(ui.td, "text-slate-500")}>{formatDate(t.updatedAt)}</td>
                     <td className={ui.td}>
-                      <PublishToggle testId={t.id} published={t.published} labels={{ on: tt.published, off: tt.draft }} />
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <PublishToggle testId={t.id} published={t.published} live={live.get(t.id) ?? 0} labels={toggleLabels} />
+                        <PreviewButton testId={t.id} label={tt.preview} help={tt.previewHelp} compact />
+                      </div>
                     </td>
                   </tr>
                 );
@@ -89,6 +139,7 @@ export default async function TestsPage() {
             </tbody>
           </table>
         </div>
+        </>
       )}
     </>
   );

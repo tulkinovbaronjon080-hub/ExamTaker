@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Icon } from "@/components/icons";
+import { duringSystemPrompt } from "./focus-guard";
 
 type Status = "idle" | "starting" | "preparing" | "recording" | "uploading";
 
@@ -140,9 +142,12 @@ export function SpeakingQuestion({
     onActiveChange(n);
     setStatus("starting");
     try {
-      stream.current = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true },
-      });
+      // The permission prompt takes focus from the page; that must not count as leaving the exam.
+      stream.current = await duringSystemPrompt(() =>
+        navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true },
+        }),
+      );
     } catch {
       setError("Microphone access was blocked. Allow the microphone in the browser, then try again.");
       setStatus("idle");
@@ -182,7 +187,8 @@ export function SpeakingQuestion({
     [],
   );
 
-  const btn = "rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40";
+  const btn =
+    "inline-flex min-h-11 items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40";
 
   return (
     <div
@@ -211,13 +217,14 @@ export function SpeakingQuestion({
             onClick={() => void begin()}
             className={`${btn} ${recorded ? "border border-exam-border hover:bg-exam-muted" : "bg-exam-accent text-exam-accent-fg hover:opacity-90"}`}
           >
-            {recorded ? "Record again" : prepSeconds > 0 ? "Start preparation" : "● Start recording"}
+            {!recorded && prepSeconds === 0 && <Icon name="mic" />}
+            {recorded ? "Record again" : prepSeconds > 0 ? "Start preparation" : "Start recording"}
           </button>
         )}
         {status === "starting" && <span className="text-sm text-exam-subtle">Waiting for the microphone…</span>}
         {status === "preparing" && (
           <>
-            <span className="rounded-full bg-amber-400 px-3 py-1 font-mono font-bold text-black tabular-nums">
+            <span className="rounded-full bg-exam-warn px-3 py-1 font-mono font-bold text-exam-panel tabular-nums">
               {clock(secondsLeft)}
             </span>
             <span className="text-sm">Prepare your answer. Recording starts automatically.</span>
@@ -234,25 +241,33 @@ export function SpeakingQuestion({
         )}
         {status === "recording" && (
           <>
-            <span className="flex items-center gap-2 font-semibold text-red-600">
-              <span aria-hidden className="inline-block size-2.5 animate-pulse-soft rounded-full bg-red-600" />
+            <span className="flex items-center gap-2 font-semibold text-exam-danger">
+              <span aria-hidden className="inline-block size-2.5 animate-pulse-soft rounded-full bg-exam-danger" />
               Recording · {clock(secondsLeft)} left
             </span>
-            <button type="button" onClick={() => void stopRecording()} className={`${btn} bg-red-600 text-white hover:bg-red-500`}>
-              ■ Stop
+            <button
+              type="button"
+              onClick={() => void stopRecording()}
+              className={`${btn} border-2 border-exam-danger text-exam-danger hover:bg-exam-danger-bg`}
+            >
+              <Icon name="stop" className="size-4" />
+              Stop
             </button>
           </>
         )}
         {status === "uploading" && <span className="text-sm text-exam-subtle">Saving your answer…</span>}
         {status === "idle" && recorded && (
           <>
-            <span className="text-sm font-semibold text-emerald-600">✓ Answer saved</span>
+            <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-exam-ok">
+              <Icon name="check" className="size-4" />
+              Answer saved
+            </span>
             <audio controls preload="none" src={`/api/recordings/${recorded}`} className="h-9 max-w-full" />
           </>
         )}
       </div>
       {error && (
-        <p role="alert" className="mt-3 pl-10 text-sm text-red-600">
+        <p role="alert" className="mt-3 pl-10 text-sm text-exam-danger">
           {error}
         </p>
       )}

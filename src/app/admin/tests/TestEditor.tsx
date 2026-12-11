@@ -1,6 +1,9 @@
 "use client";
 
-import { startTransition, useActionState, useMemo, useRef, useState, useTransition } from "react";
+import { startTransition, useActionState, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { type AskFn, ConfirmContext, useConfirm } from "@/components/ConfirmDialog";
+import { Icon } from "@/components/icons";
 import { cx, ui } from "@/components/ui";
 import { SAMPLE_GENERAL, SAMPLE_SPEAKING, SAMPLE_TEST } from "@/lib/sample-test";
 import { upload as uploadToBlob } from "@vercel/blob/client";
@@ -124,6 +127,59 @@ export function TestEditor({
   const setRule = <K extends keyof Rules>(key: K, value: Rules[K]) => setRules((r) => ({ ...r, [key]: value }));
   const [deleting, startDelete] = useTransition();
   const [copying, startCopy] = useTransition();
+  const [confirmUI, ask] = useConfirm();
+  const router = useRouter();
+  // Nested editors (parts, groups, tasks) ask through the same dialog, with Cancel in the page's language.
+  const askNested = useCallback<AskFn>((a) => ask({ ...a, cancelLabel: a.cancelLabel ?? common.cancel }), [ask, common.cancel]);
+
+  /* ---------- unsaved changes ---------- */
+  // Everything the Save button sends, as one string: different from the last save = unsaved work.
+  const snapshot = JSON.stringify([title, description, published, showAnswers, content, rules]);
+  const [baseline, setBaseline] = useState(snapshot);
+  const submitted = useRef<string | null>(null);
+  // Set while the page is about to change on purpose (create, duplicate, delete), so the guard stays quiet.
+  const leaving = useRef(false);
+  const dirty = snapshot !== baseline;
+  useEffect(() => {
+    if (state.ok && submitted.current) {
+      setBaseline(submitted.current);
+      submitted.current = null;
+    }
+    if (state.ok === false) leaving.current = false;
+  }, [state]);
+
+  // Closing the tab or reloading asks the browser's own question; links inside the app ask ours.
+  const dirtyRef = useRef(dirty);
+  useEffect(() => {
+    dirtyRef.current = dirty;
+  });
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (dirtyRef.current && !leaving.current) e.preventDefault();
+    };
+    const onClick = (e: MouseEvent) => {
+      if (!dirtyRef.current || leaving.current || e.defaultPrevented || e.button !== 0) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as HTMLElement).closest("a[href]") as HTMLAnchorElement | null;
+      if (!a || a.target === "_blank" || a.hasAttribute("download")) return;
+      const url = new URL(a.href, location.href);
+      if (url.origin !== location.origin || (url.pathname === location.pathname && url.hash)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void ask({ message: t.leaveConfirm, confirmLabel: t.leaveAnyway, cancelLabel: t.keepEditing, danger: true }).then((ok) => {
+        if (ok) {
+          leaving.current = true;
+          router.push(url.pathname + url.search + url.hash);
+        }
+      });
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      document.removeEventListener("click", onClick, true);
+    };
+  }, [ask, router, t]);
 
   // Live validation as the teacher types.
   const check = useMemo(() => {
@@ -224,12 +280,17 @@ export function TestEditor({
   }
 
   /** IELTS ⇄ General English: the questions are replaced by a sample of the chosen type. */
-  function chooseFormat(next: ExamFormat) {
+  async function chooseFormat(next: ExamFormat) {
     if (next === format) return;
     const untouched = content === SAMPLE_JSON || content === SAMPLE_GENERAL_JSON;
     if (
       !untouched &&
-      !confirm(fmt(t.switchConfirm, { type: next === "general" ? common.general : common.ielts }))
+      !(await ask({
+        message: fmt(t.switchConfirm, { type: next === "general" ? common.general : common.ielts }),
+        confirmLabel: t.switchType,
+        cancelLabel: common.cancel,
+        danger: true,
+      }))
     ) {
       return;
     }
@@ -252,7 +313,16 @@ export function TestEditor({
       setImportInfo({ name: file.name, warnings: [], notes: [], error: t.tooLargeImport });
       return;
     }
-    if (test && !confirm(fmt(t.replaceConfirm, { file: file.name }))) return;
+    if (
+      test &&
+      !(await ask({
+        message: fmt(t.replaceConfirm, { file: file.name }),
+        confirmLabel: t.replaceQuestions,
+        cancelLabel: common.cancel,
+        danger: true,
+      }))
+    )
+      return;
     setImporting(true);
     try {
       const body = new FormData();
@@ -307,6 +377,7 @@ export function TestEditor({
   }
 
   return (
+    <ConfirmContext value={askNested}>
     <div className="mx-auto max-w-5xl">
       <form
         onSubmit={(e) => {
@@ -314,6 +385,9 @@ export function TestEditor({
         // which visually clears controlled <select> fields.
         e.preventDefault();
         const data = new FormData(e.currentTarget);
+        submitted.current = snapshot;
+        // A new test moves to its own page once created.
+        if (!test) leaving.current = true;
         startTransition(() => action(data));
       }}
       className={"space-y-6"}
@@ -342,7 +416,7 @@ export function TestEditor({
                     name="examType"
                     value={value}
                     checked={format === value}
-                    onChange={() => chooseFormat(value)}
+                    onChange={() => void chooseFormat(value)}
                     className="mt-0.5 size-4 accent-indigo-600"
                   />
                   <span>
@@ -361,7 +435,7 @@ export function TestEditor({
           </div>
           <div>
             <label htmlFor="description" className={ui.label}>
-              {t.description} <span className="font-normal text-slate-400">{common.optional}</span>
+              {t.description} <span className="font-normal text-slate-500">{common.optional}</span>
             </label>
             <input id="description" name="description" value={description} onChange={(e) => setDescription(e.target.value)} className={ui.input} />
           </div>
@@ -369,6 +443,7 @@ export function TestEditor({
             <label className="flex items-center gap-2 text-sm text-slate-700">
               <input type="checkbox" name="published" checked={published} onChange={(e) => setPublished(e.target.checked)} className="size-4 accent-indigo-600" />
               {t.published}
+              {test && published !== test.published && <span className="text-xs text-amber-800">({t.publishOnSave})</span>}
             </label>
             <label className="flex items-center gap-2 text-sm text-slate-700">
               <input type="checkbox" name="showAnswers" checked={showAnswers} onChange={(e) => setShowAnswers(e.target.checked)} className="size-4 accent-indigo-600" />
@@ -429,7 +504,7 @@ export function TestEditor({
           {raw && SECTION_ORDER.some((k) => raw[k]) && (
             <fieldset>
               <legend className="mb-2 text-sm font-semibold text-slate-900">
-                {t.time} <span className="font-normal text-slate-400">{t.minutes}</span>
+                {t.time} <span className="font-normal text-slate-500">{t.minutes}</span>
               </legend>
               <div className="flex flex-wrap items-end gap-3">
                 {SECTION_ORDER.filter((k) => raw[k] && typeof raw[k] === "object").map((k) => {
@@ -466,7 +541,7 @@ export function TestEditor({
           {raw && format === "general" && SECTION_ORDER.some((k) => raw[k]) && (
             <fieldset>
               <legend className="mb-2 text-sm font-semibold text-slate-900">
-                {t.points} <span className="font-normal text-slate-400">{t.pointsHint}</span>
+                {t.points} <span className="font-normal text-slate-500">{t.pointsHint}</span>
               </legend>
               <div className="flex flex-wrap items-end gap-3">
                 {(["listening", "reading", "grammar", "vocabulary"] as const)
@@ -492,7 +567,7 @@ export function TestEditor({
                   <div className="text-sm text-slate-600">
                     <span className="mb-1 block font-medium">{LABEL.writing}</span>
                     <span className="flex h-[42px] items-center rounded-lg bg-slate-50 px-3 text-slate-700 ring-1 ring-slate-200">
-                      {writingMax(raw)} <span className="ml-1 text-xs text-slate-400">{t.byCriteria}</span>
+                      {writingMax(raw)} <span className="ml-1 text-xs text-slate-500">{t.byCriteria}</span>
                     </span>
                   </div>
                 )}
@@ -557,11 +632,20 @@ export function TestEditor({
               />
             </div>
           </div>
-          <p className="-mt-2 text-xs text-slate-500">{t.windowHelp}</p>
+          <p className="-mt-2 text-xs text-slate-500">
+            {t.windowHelp}{" "}
+            {rules.opensAt || rules.closesAt ? (
+              <span className="font-medium text-slate-700">
+                {[rules.opensAt && `${t.opensAt}: ${readableDate(rules.opensAt)}`, rules.closesAt && `${t.closesAt}: ${readableDate(rules.closesAt)}`]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            ) : null}
+          </p>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="accessCode" className={ui.label}>
-                {t.accessCode} <span className="font-normal text-slate-400">{common.optional}</span>
+                {t.accessCode} <span className="font-normal text-slate-500">{common.optional}</span>
               </label>
               <div className="flex gap-2">
                 <input
@@ -581,7 +665,7 @@ export function TestEditor({
             </div>
             <div>
               <label htmlFor="groups" className={ui.label}>
-                {t.groups} <span className="font-normal text-slate-400">{common.optional}</span>
+                {t.groups} <span className="font-normal text-slate-500">{common.optional}</span>
               </label>
               <input
                 id="groups"
@@ -774,43 +858,76 @@ export function TestEditor({
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <button type="submit" disabled={pending || !check.ok} className={cx(ui.btn, ui.btnPrimary)}>
-              {pending ? common.saving : test ? t.saveChanges : t.createTest}
-            </button>
-            {state.ok && <span className="text-sm text-emerald-700">{common.saved}</span>}
-          </div>
-          {test && (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={copying}
-                onClick={() => startCopy(() => duplicateTest(test.id))}
-                className={cx(ui.btn, ui.btnSecondary)}
-                title={t.duplicateHelp}
-              >
-                {copying ? common.saving : t.duplicate}
+        {/* Sticky: Save, its state and whether the test is valid stay in view on a 5,000 px form. */}
+        <div className="sticky bottom-0 z-20 -mx-4 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-[0_-8px_24px_-16px_rgb(15_23_42/0.25)] backdrop-blur sm:mx-0 sm:rounded-t-2xl sm:border-x">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-3">
+              <button type="submit" disabled={pending || !check.ok} className={cx(ui.btn, ui.btnPrimary)}>
+                {pending ? common.saving : test ? t.saveChanges : t.createTest}
               </button>
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={() => {
-                  if (confirm(t.deleteConfirm)) {
-                    startDelete(() => deleteTest(test.id));
-                  }
-                }}
-                className={cx(ui.btn, ui.btnDanger)}
-              >
-                {t.deleteTest}
-              </button>
+              <p aria-live="polite" className="flex min-w-0 items-center gap-1.5 text-sm">
+                {!check.ok ? (
+                  <span className="flex items-center gap-1.5 font-medium text-red-700">
+                    <Icon name="alert" className="size-4" />
+                    {t.invalidShort}
+                  </span>
+                ) : pending ? null : dirty || !test ? (
+                  <span className="flex items-center gap-1.5 font-medium text-amber-800">
+                    <span aria-hidden className="size-2 rounded-full bg-amber-500" />
+                    {t.unsaved}
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-1.5 text-emerald-700">
+                    <Icon name="check" className="size-4" />
+                    {state.ok ? common.saved : t.allSaved}
+                  </span>
+                )}
+              </p>
             </div>
-          )}
+            {test && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={copying}
+                  onClick={() => {
+                    leaving.current = true;
+                    startCopy(() => duplicateTest(test.id));
+                  }}
+                  className={cx(ui.btn, ui.btnSecondary)}
+                  title={t.duplicateHelp}
+                >
+                  {copying ? common.saving : t.duplicate}
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={async () => {
+                    if (await ask({ message: t.deleteConfirm, confirmLabel: t.deleteTest, cancelLabel: common.cancel, danger: true })) {
+                      leaving.current = true;
+                      startDelete(() => deleteTest(test.id));
+                    }
+                  }}
+                  className={cx(ui.btn, ui.btnDanger)}
+                >
+                  {t.deleteTest}
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </form>
-
+      {confirmUI}
     </div>
+    </ConfirmContext>
   );
+}
+
+/** "2026-12-15T09:00" → "15 Dec 2026, 09:00" (the browser's own picker may show mm/dd/yyyy). */
+function readableDate(local: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(local);
+  if (!m) return local;
+  const month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(m[2]) - 1];
+  return `${Number(m[3])} ${month} ${m[1]}, ${m[4]}:${m[5]}`;
 }
 
 /** Player for the teacher's computer, connected to the classroom speakers. */

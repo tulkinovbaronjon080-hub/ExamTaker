@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import type { ReadingData } from "./types";
 
 type Passage = ReadingData["passages"][number];
@@ -14,7 +14,7 @@ const PassageText = memo(function PassageText({ passage }: { passage: Passage })
     <article className="mx-auto max-w-3xl">
       <h2 className="text-xl font-bold">{passage.title}</h2>
       {passage.subtitle && <p className="mt-1 text-sm italic text-exam-subtle">{passage.subtitle}</p>}
-      <div className="mt-5 space-y-4 text-[16px] leading-[1.75]">
+      <div className="mt-5 space-y-4 text-base leading-[1.75]">
         {passage.paragraphs.map((para, i) => (
           <p key={i} className={passage.labelled ? "grid grid-cols-[1.75rem_1fr]" : ""}>
             {passage.labelled && <span className="font-bold">{String.fromCharCode(65 + i)}</span>}
@@ -26,39 +26,83 @@ const PassageText = memo(function PassageText({ passage }: { passage: Passage })
   );
 }, (a, b) => a.passage.title === b.passage.title && a.passage.paragraphs.join("\n") === b.passage.paragraphs.join("\n"));
 
-type Toolbar = { x: number; y: number } & ({ kind: "add" } | { kind: "remove"; mark: HTMLElement });
+type Toolbar = { x: number; y: number; below: boolean } & ({ kind: "add" } | { kind: "remove"; mark: HTMLElement });
 
 export function ReadingPassage({ passage }: { passage: Passage }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [toolbar, setToolbar] = useState<Toolbar | null>(null);
+  // On touch screens the phone's own copy/select menu sits above a selection, so the toolbar goes below it.
+  const lastPointer = useRef<string>("mouse");
 
-  function positionFor(rect: DOMRect) {
+  const positionFor = useCallback((rect: DOMRect) => {
     const root = rootRef.current!.getBoundingClientRect();
+    const below = lastPointer.current === "touch";
     return {
       x: rect.left - root.left + rect.width / 2,
-      y: rect.top - root.top + rootRef.current!.scrollTop - 8,
+      y: (below ? rect.bottom - root.top + 8 : rect.top - root.top - 8) + rootRef.current!.scrollTop,
+      below,
     };
-  }
+  }, []);
 
-  function handleMouseUp(e: React.MouseEvent) {
+  // A selection made by mouse, long-press or keyboard all end up here (mouseup alone misses touch).
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onSelection = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const root = rootRef.current;
+        const sel = window.getSelection();
+        if (!root || !sel || sel.isCollapsed || sel.rangeCount === 0) return;
+        const range = sel.getRangeAt(0);
+        if (!root.contains(range.commonAncestorContainer)) return;
+        setToolbar({ kind: "add", ...positionFor(range.getBoundingClientRect()) });
+      }, 250);
+    };
+    document.addEventListener("selectionchange", onSelection);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("selectionchange", onSelection);
+    };
+  }, [positionFor]);
+
+  // Esc or a tap outside the passage closes the toolbar.
+  useEffect(() => {
+    if (!toolbar) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setToolbar(null);
+    };
+    const onDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setToolbar(null);
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, [toolbar]);
+
+  function handlePointerUp(e: React.PointerEvent) {
+    lastPointer.current = e.pointerType;
     const root = rootRef.current;
     if (!root) return;
-    const target = e.target as HTMLElement;
     const sel = window.getSelection();
-
-    if (sel && !sel.isCollapsed && sel.rangeCount > 0) {
-      const range = sel.getRangeAt(0);
-      if (root.contains(range.commonAncestorContainer)) {
-        setToolbar({ kind: "add", ...positionFor(range.getBoundingClientRect()) });
-        return;
-      }
-    }
-    const mark = target.closest("mark.exam-hl") as HTMLElement | null;
+    if (sel && !sel.isCollapsed) return; // the selection listener shows the Highlight button
+    const mark = (e.target as HTMLElement).closest("mark.exam-hl") as HTMLElement | null;
     if (mark && root.contains(mark)) {
       setToolbar({ kind: "remove", mark, ...positionFor(mark.getBoundingClientRect()) });
       return;
     }
     setToolbar(null);
+  }
+
+  // Highlights can be reached with Tab and opened with Enter or Space.
+  function handleKeyDown(e: React.KeyboardEvent) {
+    const mark = (e.target as HTMLElement).closest("mark.exam-hl") as HTMLElement | null;
+    if (mark && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      setToolbar({ kind: "remove", mark, ...positionFor(mark.getBoundingClientRect()) });
+    }
   }
 
   function addHighlight() {
@@ -81,12 +125,15 @@ export function ReadingPassage({ passage }: { passage: Passage }) {
     rootRef.current?.querySelectorAll("mark.exam-hl").forEach((m) => removeHighlight(m as HTMLElement));
   }
 
+  const toolButton = "inline-flex min-h-10 items-center rounded-md px-3 font-medium hover:bg-exam-muted";
+
   return (
     <div
       ref={rootRef}
-      onMouseUp={handleMouseUp}
+      onPointerUp={handlePointerUp}
+      onKeyDown={handleKeyDown}
       onScroll={() => setToolbar(null)}
-      className="exam-scroll relative h-full overflow-y-auto px-8 py-6"
+      className="exam-scroll relative h-full overflow-y-auto px-5 py-6 sm:px-8"
     >
       <PassageText passage={passage} />
 
@@ -95,29 +142,28 @@ export function ReadingPassage({ passage }: { passage: Passage }) {
           role="toolbar"
           aria-label="Highlight tools"
           style={{ left: toolbar.x, top: toolbar.y }}
-          className="absolute z-20 flex -translate-x-1/2 -translate-y-full gap-1 rounded-lg border border-exam-border bg-exam-panel p-1 text-sm shadow-lg"
-          onMouseUp={(e) => e.stopPropagation()}
+          className={`absolute z-20 flex -translate-x-1/2 gap-1 rounded-lg border border-exam-border bg-exam-panel p-1 text-sm shadow-lg ${
+            toolbar.below ? "" : "-translate-y-full"
+          }`}
+          onPointerUp={(e) => e.stopPropagation()}
         >
           {toolbar.kind === "add" ? (
             <button
               type="button"
+              onPointerDown={(e) => e.preventDefault()}
               onMouseDown={(e) => e.preventDefault()}
               onClick={addHighlight}
-              className="rounded-md px-3 py-1.5 font-medium hover:bg-exam-muted"
+              className={toolButton}
             >
               <span className="mr-1.5 inline-block size-3 rounded-sm bg-[var(--exam-highlight)] align-middle ring-1 ring-exam-border" />
               Highlight
             </button>
           ) : (
             <>
-              <button
-                type="button"
-                onClick={() => removeHighlight(toolbar.mark)}
-                className="rounded-md px-3 py-1.5 font-medium hover:bg-exam-muted"
-              >
+              <button type="button" onClick={() => removeHighlight(toolbar.mark)} className={toolButton}>
                 Remove highlight
               </button>
-              <button type="button" onClick={clearAll} className="rounded-md px-3 py-1.5 hover:bg-exam-muted">
+              <button type="button" onClick={clearAll} className={toolButton}>
                 Clear all
               </button>
             </>
@@ -159,6 +205,7 @@ function highlightRange(range: Range, root: HTMLElement) {
     if (end - start < piece.length) piece.splitText(end - start);
     const mark = document.createElement("mark");
     mark.className = "exam-hl";
+    mark.tabIndex = 0;
     piece.parentNode!.insertBefore(mark, piece);
     mark.appendChild(piece);
   }

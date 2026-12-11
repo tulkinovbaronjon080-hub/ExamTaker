@@ -9,6 +9,7 @@ import { requireUser } from "@/lib/auth";
 import { usesBlob } from "@/lib/storage";
 import { studentGroups } from "@/lib/groups";
 import { dateTimeValue } from "@/lib/time";
+import { PreviewButton } from "../PreviewButton";
 import { TestEditor } from "../TestEditor";
 
 export const metadata: Metadata = { title: "Edit test" };
@@ -24,7 +25,11 @@ export default async function EditTestPage({ params }: PageProps<"/admin/tests/[
   return (
     <>
       <BackLink href="/admin/tests">{m.nav.tests}</BackLink>
-      <PageHeader title={test.title} description={m.tests.editDesc} />
+      <PageHeader
+        title={test.title}
+        description={m.tests.editDesc}
+        actions={<PreviewButton testId={test.id} label={m.tests.preview} help={m.tests.previewHelp} />}
+      />
       <TestEditor
         texts={{ editor: m.editor, common: m.common, answerKey: m.answerKey, builder: m.builder }}
         directUpload={usesBlob()}

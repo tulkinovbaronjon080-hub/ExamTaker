@@ -13,7 +13,8 @@ export const metadata: Metadata = { title: "Users" };
 // Adding a long student list (hashing hundreds of first passwords) can take a while.
 export const maxDuration = 120;
 
-const ROLE_TONE = { admin: "red", teacher: "blue", student: "gray" } as const;
+// Red means danger elsewhere, so no role wears it: admin is the strongest neutral, staff are blue.
+const ROLE_TONE = { admin: "dark", teacher: "blue", student: "gray" } as const;
 
 export default async function UsersPage({ searchParams }: PageProps<"/admin/users">) {
   const [me, m, formatDate] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), dateFormatter()]);
@@ -111,7 +112,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/user
                   <tr key={u.id} className="hover:bg-slate-50/60">
                     <td className={ui.td}>
                       <p className="font-medium text-slate-900">
-                        {u.name} {u.id === me.id && <span className="text-xs font-normal text-slate-400">{m.common.you}</span>}
+                        {u.name} {u.id === me.id && <span className="text-xs font-normal text-slate-500">{m.common.you}</span>}
                       </p>
                       <p className="text-xs text-slate-500">
                         {u.login}

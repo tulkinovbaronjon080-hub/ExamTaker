@@ -1,5 +1,6 @@
 "use client";
 
+import { PASSWORD_MIN } from "@/lib/passwords";
 import { useActionState } from "react";
 import { changePassword, type PasswordState } from "@/app/actions/auth";
 import { cx, ui } from "@/components/ui";
@@ -31,7 +32,7 @@ export function PasswordForm({ t, saving }: { t: Messages["account"]; saving: st
           name="next"
           type="password"
           autoComplete="new-password"
-          minLength={8}
+          minLength={PASSWORD_MIN}
           required
           aria-describedby="next-hint"
           className={cx(ui.input, "py-2.5")}
@@ -49,7 +50,7 @@ export function PasswordForm({ t, saving }: { t: Messages["account"]; saving: st
           name="confirm"
           type="password"
           autoComplete="new-password"
-          minLength={8}
+          minLength={PASSWORD_MIN}
           required
           className={cx(ui.input, "py-2.5")}
         />

@@ -6,7 +6,7 @@ import { LanguageSwitcher } from "./LanguageSwitcher";
 
 // At least 40 px tall, so it is easy to hit on a phone.
 const MENU_ITEM =
-  "inline-flex min-h-10 items-center rounded-lg px-2 text-sm font-medium whitespace-nowrap text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-indigo-600 sm:px-2.5";
+  "inline-flex min-h-10 items-center rounded-lg px-2 text-sm font-medium whitespace-nowrap text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-indigo-600 sm:px-2.5";
 
 /** Signed-in user, language, password and sign-out. Reads cookies, so render it inside <Suspense>. */
 export async function UserMenu() {
@@ -23,7 +23,7 @@ export async function UserMenu() {
       <LanguageSwitcher locale={locale} label={m.common.language} />
       <div className="hidden min-w-0 text-right leading-tight md:block">
         <p className="truncate text-sm font-semibold text-slate-900">{user.name}</p>
-        <p className="text-xs text-slate-500">{m.common.roles[user.role]}</p>
+        <p className="text-xs text-slate-600">{m.common.roles[user.role]}</p>
       </div>
       <span
         title={user.name}

@@ -1,5 +1,6 @@
 "use server";
 
+import { PASSWORD_MIN } from "@/lib/passwords";
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
@@ -67,14 +68,13 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   redirect(user.mustChangePassword ? PASSWORD_PAGE : homeFor(user.role));
 }
 
-const MIN_PASSWORD = 8;
 
 /** The checks for a new password, with errors in the interface language. */
 function changeSchema(t: Messages["account"]) {
   return z
     .object({
       current: z.string().min(1, t.errCurrentRequired),
-      next: z.string().min(MIN_PASSWORD, fmt(t.errTooShort, { n: MIN_PASSWORD })).max(200),
+      next: z.string().min(PASSWORD_MIN, fmt(t.errTooShort, { n: PASSWORD_MIN })).max(200),
       confirm: z.string(),
     })
     .refine((d) => d.next === d.confirm, { message: t.errMismatch, path: ["confirm"] })

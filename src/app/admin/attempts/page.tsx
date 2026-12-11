@@ -11,10 +11,13 @@ import { fmt } from "@/i18n/fmt";
 import { dayValue, filtersToQuery, parseResultFilters, singleDay } from "@/lib/result-table";
 import { findResults } from "@/lib/results-query";
 import { studentGroups } from "@/lib/groups";
+import { TIME_ZONE } from "@/lib/time";
+import { ResultCell } from "@/components/results";
 
 export const metadata: Metadata = { title: "Submissions" };
 
 const FILTERS: (AttemptStatus | null)[] = [null, "submitted", "graded", "in_progress"];
+const dayLabel = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: TIME_ZONE });
 
 export default async function AttemptsPage({ searchParams }: PageProps<"/admin/attempts">) {
   const [, m, formatDate] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), dateFormatter()]);
@@ -53,42 +56,50 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
         title={t.title}
         description={t.description}
         actions={
-          <a href={`/api/export${filtersToQuery(filters)}`} download className={cx(ui.btn, ui.btnSecondary)}>
-            {t.export}
-          </a>
+          <>
+            {/* Exports what the list shows (the filters below apply). */}
+            <a href={`/api/export${filtersToQuery(filters)}`} download className={cx(ui.btn, ui.btnSecondary)}>
+              {t.export}
+            </a>
+            {/* One day's Excel, tucked away until needed so the list stays the first thing on the page. */}
+            <details className="relative">
+              <summary className={cx(ui.btn, ui.btnSecondary, "cursor-pointer list-none [&::-webkit-details-marker]:hidden")}>
+                {t.dayTitle}
+              </summary>
+              <form
+                method="get"
+                action="/api/export"
+                className="absolute left-0 z-30 mt-2 w-[min(24rem,calc(100vw-2rem))] space-y-3 sm:right-0 sm:left-auto rounded-xl border border-slate-200 bg-white p-4 shadow-xl"
+              >
+                <p className="text-sm text-slate-600">{t.dayHelp}</p>
+                <div>
+                  <label htmlFor="d-test" className={ui.label}>
+                    {m.common.test}
+                  </label>
+                  <select id="d-test" name="test" defaultValue={filters.testId ?? ""} className={ui.input}>
+                    <option value="">{t.allTests}</option>
+                    {testList.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {groupSelect("d-group")}
+                <div>
+                  <label htmlFor="d-day" className={ui.label}>
+                    {t.day}
+                  </label>
+                  <input id="d-day" name="day" type="date" required defaultValue={today} className={ui.input} />
+                </div>
+                <button type="submit" className={cx(ui.btn, ui.btnPrimary, "w-full")}>
+                  {t.dayExport}
+                </button>
+              </form>
+            </details>
+          </>
         }
       />
-
-      {/* One-click Excel for everyone who took a test on a given day (downloads; the page stays). */}
-      <form method="get" action="/api/export" className={cx(ui.card, "mb-5 p-4")}>
-        <h2 className="font-semibold text-slate-900">{t.dayTitle}</h2>
-        <p className="mt-1 text-sm text-slate-500">{t.dayHelp}</p>
-        <div className="mt-3 flex flex-wrap items-end gap-3">
-          <div className="min-w-56 flex-1">
-            <label htmlFor="d-test" className={ui.label}>
-              {m.common.test}
-            </label>
-            <select id="d-test" name="test" defaultValue={filters.testId ?? ""} className={ui.input}>
-              <option value="">{t.allTests}</option>
-              {testList.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.title}
-                </option>
-              ))}
-            </select>
-          </div>
-          {groupSelect("d-group")}
-          <div>
-            <label htmlFor="d-day" className={ui.label}>
-              {t.day}
-            </label>
-            <input id="d-day" name="day" type="date" required defaultValue={today} className={ui.input} />
-          </div>
-          <button type="submit" className={cx(ui.btn, ui.btnPrimary)}>
-            {t.dayExport}
-          </button>
-        </div>
-      </form>
 
       {/* Narrows the list below (and the Excel export at the top of the page). */}
       <form method="get" className={cx(ui.card, "mb-5 flex flex-wrap items-end gap-3 p-4")}>
@@ -131,6 +142,17 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
             {t.clear}
           </Link>
         )}
+        {/* The date fields show the browser's own format (often mm/dd/yyyy); say the range plainly. */}
+        {(filters.from || filters.to) && (
+          <p className="basis-full text-xs text-slate-600">
+            {fmt(t.showing, {
+              range: [filters.from, filters.to]
+                .map((d) => (d ? dayLabel.format(d) : "…"))
+                .filter((x, i, all) => i === 0 || x !== all[0])
+                .join(" – "),
+            })}
+          </p>
+        )}
       </form>
 
       <div className="mb-5 flex flex-wrap gap-2">
@@ -161,7 +183,33 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
       {rows.length === 0 ? (
         <EmptyState title={t.emptyTitle} description={t.emptyDesc} />
       ) : (
-        <div className={cx(ui.card, "overflow-x-auto")}>
+        <>
+        {/* Phones: who, which test, the result and the Grade link; the section scores from sm up. */}
+        <ul className="space-y-2 sm:hidden">
+          {rows.map(({ attempt: a, testTitle, content, studentName }) => (
+            <li key={a.id}>
+              <Link href={`/admin/attempts/${a.id}`} className={cx(ui.card, "flex items-center gap-3 p-4 hover:bg-slate-50")}>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-slate-900">{studentName}</span>
+                  <span className="mt-0.5 block truncate text-xs text-slate-600">{testTitle}</span>
+                  <span className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <StatusBadge status={a.status} labels={m.common.statuses} />
+                    {(a.leftCount ?? 0) > 0 && (
+                      <span className="text-xs font-medium text-red-700">{fmt(t.leftPage, { n: a.leftCount ?? 0 })}</span>
+                    )}
+                  </span>
+                </span>
+                <span className="text-right">
+                  <ResultCell attempt={a} content={content} />
+                  <span className="mt-1 block text-xs font-semibold text-indigo-700">
+                    {a.status === "submitted" ? t.grade : m.common.open}
+                  </span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <div className={cx(ui.card, "hidden overflow-x-auto sm:block")}>
           <table className="w-full">
             <thead className="border-b border-slate-100 bg-slate-50/70">
               <tr>
@@ -207,6 +255,7 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
             </tbody>
           </table>
         </div>
+        </>
       )}
     </>
   );

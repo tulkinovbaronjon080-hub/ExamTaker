@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icons";
 import type { Attempt, CriteriaScores, SectionKey } from "@/db/schema";
 import {
   countWords,
@@ -103,7 +104,7 @@ async function PointCards({ attempt, content }: { attempt: Attempt; content: Tes
             <p className="text-sm font-medium text-slate-500">{SECTION_LABEL[s.key]}</p>
             <p className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">
               {p != null ? formatPoints(p) : "—"}
-              <span className="text-sm font-medium text-slate-400"> / {formatPoints(s.max)}</span>
+              <span className="text-sm font-medium text-slate-500"> / {formatPoints(s.max)}</span>
             </p>
             <p className="mt-2 text-xs text-slate-500">
               {teacher ? (p == null ? t.awaitingTeacher : t.teacherMarked) : t.markedAuto}
@@ -115,6 +116,32 @@ async function PointCards({ attempt, content }: { attempt: Attempt; content: Tes
   );
 }
 
+/** One line of scores for phones: "L 6.5 · R 7.0 · W — · S — · Overall —", or the points total. */
+export async function ScoreStrip({ attempt, content }: { attempt: Attempt; content: TestContent }) {
+  const m = await getMessages();
+  const L = m.common.sections;
+  const items = isGeneral(content)
+    ? []
+    : [
+        content.listening && { k: L.listening, v: attempt.listeningBand },
+        content.reading && { k: L.reading, v: attempt.readingBand },
+        content.writing && { k: L.writing, v: attempt.writingBand },
+        content.speaking && { k: L.speaking, v: attempt.speakingBand },
+      ].filter((x): x is { k: string; v: number | null } => Boolean(x));
+  return (
+    <div className={cx(ui.card, "flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm")}>
+      {items.map((x) => (
+        <span key={x.k} className="text-slate-600">
+          {x.k} <span className="font-semibold text-slate-900 tabular-nums">{x.v != null ? x.v.toFixed(1) : "—"}</span>
+        </span>
+      ))}
+      <span className="ml-auto font-medium text-slate-900">
+        {m.common.overall} <ResultCell attempt={attempt} content={content} />
+      </span>
+    </div>
+  );
+}
+
 /** Short result for tables: "83 / 100" (General English) or the overall band. */
 export function ResultCell({ attempt, content }: { attempt: Attempt; content: TestContent }) {
   if (!isGeneral(content)) return <Band value={attempt.overallBand} />;
@@ -122,7 +149,7 @@ export function ResultCell({ attempt, content }: { attempt: Attempt; content: Te
   return (
     <span className="font-semibold text-slate-900 tabular-nums">
       {total != null ? formatPoints(total) : "—"}
-      <span className="font-normal text-slate-400"> / {formatPoints(max)}</span>
+      <span className="font-normal text-slate-500"> / {formatPoints(max)}</span>
     </span>
   );
 }
@@ -133,7 +160,7 @@ export async function ScoreCells({ attempt, content }: { attempt: Attempt; conte
     const m = await getMessages();
     return (
       <>
-        <td colSpan={4} className={cx(ui.td, "text-center text-xs text-slate-400")}>
+        <td colSpan={4} className={cx(ui.td, "text-center text-xs text-slate-500")}>
           {m.common.general}
         </td>
         <td className={cx(ui.td, "text-center whitespace-nowrap")}>
@@ -182,9 +209,11 @@ export async function AnswerReview({ title, marked }: { title: string; marked: M
                 <tr key={m.key}>
                   <td className={cx(ui.td, "font-semibold")}>{m.n}</td>
                   <td className={ui.td}>
-                    <span className={cx("inline-flex items-center gap-1.5", m.isCorrect ? "text-emerald-700" : "text-red-600")}>
-                      <span aria-hidden>{m.isCorrect ? "✓" : "✗"}</span>
-                      {m.given || <em className="text-slate-400">{msg.common.blank}</em>}
+                    {/* Shape and words as well as colour: a tick or a cross, and "correct" / "incorrect" for screen readers. */}
+                    <span className={cx("inline-flex items-center gap-1.5", m.isCorrect ? "text-emerald-700" : "text-red-700")}>
+                      <Icon name={m.isCorrect ? "check" : "cross"} className="size-4" />
+                      <span className="sr-only">{m.isCorrect ? t.markRight : t.markWrong}:</span>
+                      {m.given || <em className="text-slate-500">{msg.common.blank}</em>}
                     </span>
                   </td>
                   <td className={cx(ui.td, "text-slate-500")}>{m.correct}</td>
@@ -229,7 +258,7 @@ export async function SpeakingReview({ content, attempt }: { content: TestConten
                       {file ? (
                         <audio controls preload="none" src={`/api/recordings/${file}`} className="mt-2 h-10 w-full max-w-md" />
                       ) : (
-                        <p className="mt-1 text-sm text-slate-400 italic">{t.noRecording}</p>
+                        <p className="mt-1 text-sm text-slate-500 italic">{t.noRecording}</p>
                       )}
                     </div>
                   </li>
@@ -272,7 +301,7 @@ export async function WritingReview({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-semibold text-slate-900">{fmt(t.writingTask, { n: i + 1 })}</h3>
               <span
-                className={cx("text-sm font-medium", words < task.minWords || tooLong ? "text-amber-600" : "text-slate-500")}
+                className={cx("text-sm font-medium", words < task.minWords || tooLong ? "text-amber-700" : "text-slate-500")}
               >
                 {fmt(t.words, { n: words })} {words < task.minWords && fmt(t.below, { n: task.minWords })}
                 {tooLong && fmt(t.above, { n: task.maxWords ?? 0 })}
@@ -283,7 +312,7 @@ export async function WritingReview({
               <p className="mt-2 whitespace-pre-line">{task.prompt}</p>
             </details>
             <div className="mt-3 max-h-96 overflow-y-auto rounded-xl bg-slate-50 p-4 text-[15px] leading-relaxed whitespace-pre-wrap text-slate-800">
-              {text || <em className="text-slate-400">{t.noAnswer}</em>}
+              {text || <em className="text-slate-500">{t.noAnswer}</em>}
             </div>
             {showScores && scores && (
               <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -306,7 +335,7 @@ export async function WritingReview({
                     <dt className="text-xs text-slate-500">{c.name}</dt>
                     <dd className="mt-1 text-lg font-bold">
                       {rubricScores[ci] ?? "—"}
-                      <span className="text-sm font-normal text-slate-400"> / {c.max}</span>
+                      <span className="text-sm font-normal text-slate-500"> / {c.max}</span>
                     </dd>
                   </div>
                 ))}

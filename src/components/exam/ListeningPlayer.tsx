@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "@/components/icons";
 
 type Props = {
   storageKey: string;
@@ -104,15 +105,16 @@ export function ListeningPlayer({ storageKey, audio, volume, onPartChange }: Pro
         <button
           type="button"
           onClick={() => ref.current?.play().then(() => setBlocked(false))}
-          className="animate-pulse-soft rounded-md bg-exam-accent px-3 py-1.5 font-semibold text-exam-accent-fg"
+          className="inline-flex min-h-10 animate-pulse-soft items-center gap-2 rounded-md bg-exam-accent px-3 py-1.5 font-semibold text-exam-accent-fg"
         >
-          ▶ Start audio
+          <Icon name="play" className="size-4" />
+          Start audio
         </button>
       ) : (
         <span className="flex items-center gap-2">
           <span
             aria-hidden
-            className={`inline-block size-2 rounded-full ${state.finished ? "bg-exam-subtle" : "animate-pulse-soft bg-emerald-500"}`}
+            className={`inline-block size-2 rounded-full ${state.finished ? "bg-exam-subtle" : "animate-pulse-soft bg-exam-ok"}`}
           />
           <span>{status}</span>
         </span>

@@ -1,51 +1,44 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import bcrypt from "bcryptjs";
+import { inArray } from "drizzle-orm";
+import { io } from "next/cache";
+import { Icon } from "@/components/icons";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { db } from "@/db";
+import { users } from "@/db/schema";
 import { getLocale, getMessages } from "@/i18n/server";
 import { LoginForm } from "./LoginForm";
 
 export const metadata: Metadata = { title: "Sign in" };
 
 /**
- * One dark canvas at every width: the story on the left (or above, on a phone) and the sign-in
- * card on the right, so a narrow window keeps the brand instead of falling back to a bare form.
+ * Sign-in is the first step of the rehearsal, so it wears the exam's own world: the navy bar of the
+ * computer-delivered test above a quiet grey page, the story on the left (or above, on a phone) and
+ * the candidate sign-in card on the right.
  */
 export default function LoginPage() {
   return (
-    <div className="relative isolate min-h-dvh overflow-hidden bg-slate-950 text-white">
-      {/* Light from the brand colours, and a faint exam-paper grid that fades out towards the edges. */}
-      <div aria-hidden className="pointer-events-none absolute -top-48 -left-40 -z-10 size-[36rem] rounded-full bg-indigo-600/30 blur-3xl" />
-      <div aria-hidden className="pointer-events-none absolute -right-40 -bottom-56 -z-10 size-[32rem] rounded-full bg-sky-500/15 blur-3xl" />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 -z-10 opacity-60"
-        style={{
-          backgroundImage:
-            "linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px)",
-          backgroundSize: "44px 44px",
-          maskImage: "radial-gradient(ellipse 70% 60% at 30% 40%, black, transparent)",
-        }}
-      />
-
-      <div className="mx-auto flex min-h-dvh max-w-6xl flex-col px-5 py-5 sm:px-10 sm:py-8">
-        <header className="flex items-center justify-between gap-4">
+    <div className="flex min-h-dvh flex-col bg-[#eef0f3] text-slate-900">
+      <header className="bg-[#1e3a8a] text-white">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-10">
           <span className="flex items-center gap-3">
-            <span className="grid size-10 place-items-center rounded-xl bg-indigo-500 text-sm font-black text-white shadow-[0_6px_20px_-6px_rgb(99_102_241/0.8)]">
-              EP
-            </span>
+            <span className="grid size-9 place-items-center rounded-xl bg-white text-xs font-black text-[#1e3a8a]">EP</span>
             <span className="text-base font-semibold sm:text-lg">English Exam Platform</span>
           </span>
-          <Suspense fallback={<span className="h-9 w-28 rounded-lg bg-white/5" />}>
+          <Suspense fallback={<span className="h-9 w-28 rounded-lg bg-white/10" />}>
             <Language />
           </Suspense>
-        </header>
+        </div>
+      </header>
 
-        <div className="grid flex-1 items-center gap-8 py-8 sm:py-12 lg:grid-cols-[1fr_26rem] lg:gap-20">
+      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-5 py-6 sm:px-10 sm:py-10">
+        <div className="grid flex-1 items-center gap-8 lg:grid-cols-[1fr_26rem] lg:gap-20">
           <Suspense fallback={<div className="h-40" />}>
             <Hero />
           </Suspense>
 
-          <main className="w-full rounded-2xl bg-white p-6 text-slate-900 shadow-[0_32px_64px_-24px_rgb(2_6_23/0.7)] ring-1 ring-white/10 sm:p-8">
+          <main className="w-full rounded-2xl border border-[#d4d7dd] bg-white p-6 shadow-[0_12px_32px_-16px_rgb(17_24_39/0.25)] sm:p-8">
             <Suspense fallback={<div className="h-80 animate-pulse rounded-xl bg-slate-50" />}>
               <SignInPanel />
             </Suspense>
@@ -71,19 +64,17 @@ async function Hero() {
   return (
     <section className="max-w-xl">
       <h1 className="text-3xl leading-[1.1] font-bold tracking-tight text-balance sm:text-4xl lg:text-5xl">
-        {t.heroTitle} <span className="text-indigo-300">{t.heroAccent}</span>
+        {t.heroTitle} <span className="text-[#1e3a8a]">{t.heroAccent}</span>
       </h1>
       <ul className="mt-10 hidden space-y-6 lg:block">
         {t.features.map(([title, text]) => (
           <li key={title} className="flex gap-4">
-            <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-indigo-500/15 text-indigo-300 ring-1 ring-indigo-400/30">
-              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden className="size-3.5">
-                <path d="m4.5 10.5 3.5 3.5 7.5-8" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
+            <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-[#1e3a8a] text-white">
+              <Icon name="check" className="size-4" />
             </span>
             <div>
               <p className="font-semibold">{title}</p>
-              <p className="mt-1 max-w-md text-sm leading-relaxed text-slate-400">{text}</p>
+              <p className="mt-1 max-w-md text-sm leading-relaxed text-slate-600">{text}</p>
             </div>
           </li>
         ))}
@@ -93,17 +84,45 @@ async function Hero() {
 }
 
 async function SignInPanel() {
-  const m = await getMessages();
+  const [m, demo] = await Promise.all([getMessages(), workingDemoAccounts()]);
   return (
     <>
       <h2 className="text-2xl font-bold tracking-tight">{m.login.welcome}</h2>
-      <p className="mt-1.5 text-sm text-slate-500">{m.login.subtitle}</p>
-      <LoginForm t={m.login} />
+      <p className="mt-1.5 text-sm text-slate-600">{m.login.subtitle}</p>
+      <LoginForm t={m.login} demo={demo} />
     </>
   );
 }
 
+/** The seed's demo accounts (scripts/seed.ts). */
+const DEMO = [
+  { login: "admin@ielts.local", password: "admin123" },
+  { login: "teacher@ielts.local", password: "teacher123" },
+  { login: "student@ielts.local", password: "student123" },
+];
+
+/**
+ * Development only: the demo accounts that exist in this database and still have their demo password,
+ * so the hint never offers a login that fails (and locks the account after a few tries).
+ */
+async function workingDemoAccounts(): Promise<{ login: string; password: string }[]> {
+  if (process.env.NODE_ENV === "production") return [];
+  // Read at request time: the check reads the database and the clock (bcrypt), never the static shell.
+  await io();
+  const rows = await db
+    .select({ login: users.login, hash: users.passwordHash })
+    .from(users)
+    .where(inArray(users.login, DEMO.map((d) => d.login)));
+  const checked = await Promise.all(
+    DEMO.map(async (d) => {
+      const row = rows.find((r) => r.login === d.login);
+      return row && (await bcrypt.compare(d.password, row.hash)) ? d : null;
+    }),
+  );
+  return checked.filter((d) => d != null);
+}
+
 async function Disclaimer() {
   const t = (await getMessages()).login;
-  return <p className="text-xs leading-relaxed text-slate-400">{t.disclaimer}</p>;
+  return <p className="mt-8 text-xs leading-relaxed text-slate-600">{t.disclaimer}</p>;
 }

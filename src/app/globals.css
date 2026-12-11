@@ -20,6 +20,13 @@
   --color-exam-accent: var(--exam-accent);
   --color-exam-accent-fg: var(--exam-accent-fg);
   --color-exam-subtle: var(--exam-subtle);
+  /* Status colours that follow the candidate's colour setting (never hard-coded amber/red/green). */
+  --color-exam-warn: var(--exam-warn);
+  --color-exam-ok: var(--exam-ok);
+  --color-exam-danger: var(--exam-danger);
+  --color-exam-danger-bg: var(--exam-danger-bg);
+  --color-exam-danger-border: var(--exam-danger-border);
+  --color-exam-flag: var(--exam-flag);
 }
 
 body {
@@ -49,6 +56,8 @@ input:-webkit-autofill:focus {
 /* Exam themes                                                          */
 /* ------------------------------------------------------------------ */
 .exam-root {
+  color-scheme: light;
+  accent-color: var(--exam-accent);
   --exam-bg: #eef0f3;
   --exam-fg: #111827;
   --exam-muted: #e5e7eb;
@@ -56,10 +65,19 @@ input:-webkit-autofill:focus {
   --exam-border: #d4d7dd;
   --exam-accent: #1e3a8a;
   --exam-accent-fg: #ffffff;
-  --exam-subtle: #6b7280;
+  /* 6.1:1 on the muted panel, 7.6:1 on white. */
+  --exam-subtle: #4b5563;
   --exam-highlight: #fde68a;
+  --exam-warn: #b45309;
+  --exam-ok: #047857;
+  --exam-danger: #991b1b;
+  --exam-danger-bg: #fef2f2;
+  --exam-danger-border: #fecaca;
+  --exam-flag: #d97706;
 }
+/* The dark themes tell the browser too, so radios, checkboxes, selects and scrollbars turn dark with them. */
 .exam-root[data-theme="dark"] {
+  color-scheme: dark;
   --exam-bg: #09090b;
   --exam-fg: #f4f4f5;
   --exam-muted: #27272a;
@@ -69,8 +87,16 @@ input:-webkit-autofill:focus {
   --exam-accent-fg: #0b1220;
   --exam-subtle: #a1a1aa;
   --exam-highlight: #854d0e;
+  --exam-warn: #fbbf24;
+  --exam-ok: #34d399;
+  --exam-danger: #fecaca;
+  --exam-danger-bg: #2a0f0f;
+  --exam-danger-border: #7f1d1d;
+  --exam-flag: #fbbf24;
 }
+/* Yellow on black stays two-colour: status is carried by words and borders, never by hue. */
 .exam-root[data-theme="yellow"] {
+  color-scheme: dark;
   --exam-bg: #000000;
   --exam-fg: #ffef3a;
   --exam-muted: #1a1a00;
@@ -80,6 +106,31 @@ input:-webkit-autofill:focus {
   --exam-accent-fg: #000000;
   --exam-subtle: #d6cc3a;
   --exam-highlight: #5a5200;
+  --exam-warn: #ffef3a;
+  --exam-ok: #ffef3a;
+  --exam-danger: #ffef3a;
+  --exam-danger-bg: #000000;
+  --exam-danger-border: #ffef3a;
+  --exam-flag: #ffef3a;
+}
+.exam-root ::selection {
+  background: var(--exam-highlight);
+  color: inherit;
+}
+.exam-root input,
+.exam-root textarea {
+  caret-color: var(--exam-accent);
+}
+/* Native controls inherit the theme's surfaces instead of staying white. */
+.exam-root select,
+.exam-root input:not([type="radio"]):not([type="checkbox"]):not([type="range"]),
+.exam-root textarea {
+  background-color: var(--exam-panel);
+  color: var(--exam-fg);
+}
+.exam-root select option {
+  background-color: var(--exam-panel);
+  color: var(--exam-fg);
 }
 
 .exam-root mark.exam-hl {
@@ -121,4 +172,14 @@ input:-webkit-autofill:focus {
 }
 .animate-pulse-soft {
   animation: pulse-soft 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse-soft {
+    animation: none;
+  }
+}
+
+/* A horizontally scrolling strip shows that it scrolls: its edges fade out. */
+.scroll-fade-x {
+  mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 24px), transparent 100%);
 }

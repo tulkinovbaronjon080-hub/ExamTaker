@@ -1,8 +1,8 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ScoreCells } from "@/components/results";
-import { cx, EmptyState, PageHeader, StatusBadge, ui } from "@/components/ui";
+import { ResultCell, ScoreCells } from "@/components/results";
+import { cx, EmptyState, PageHeader, SectionChip, StatusBadge, ui } from "@/components/ui";
 import { db } from "@/db";
 import { attempts, tests, users } from "@/db/schema";
 import { type Availability, availability } from "@/lib/exam-rules";
@@ -15,14 +15,7 @@ import { countQuestions } from "@/lib/test-schema";
 
 export const metadata: Metadata = { title: "My tests" };
 
-const SECTION_STYLE = {
-  listening: "bg-sky-50 text-sky-700",
-  reading: "bg-emerald-50 text-emerald-700",
-  grammar: "bg-rose-50 text-rose-700",
-  vocabulary: "bg-teal-50 text-teal-700",
-  writing: "bg-violet-50 text-violet-700",
-  speaking: "bg-amber-50 text-amber-700",
-} as const;
+const SECTIONS = ["listening", "reading", "grammar", "vocabulary", "writing", "speaking"] as const;
 
 export default async function StudentDashboard() {
   const [user, m, formatDate] = await Promise.all([requireUser(), getMessages(), dateFormatter()]);
@@ -99,12 +92,15 @@ export default async function StudentDashboard() {
         description={t.description}
       />
 
-      {/* The IELTS band only means something to students who take IELTS tests. */}
-      <div className={cx("mb-10 grid grid-cols-2 gap-3 sm:gap-4", showBand && "sm:grid-cols-3")}>
-        <Stat label={t.completed} value={String(finished.length)} />
-        {showBand && <Stat label={t.bestBand} value={bands.length ? Math.max(...bands).toFixed(1) : "—"} />}
-        <Stat label={t.latest} value={latestResult} />
-      </div>
+      {/* Numbers only once there are some: a new student starts with the tests, not three empty tiles.
+          The IELTS band only means something to students who take IELTS tests. */}
+      {finished.length > 0 && (
+        <div className={cx("mb-10 grid gap-3 sm:gap-4", showBand ? "grid-cols-3" : "grid-cols-2")}>
+          <Stat label={t.completed} value={String(finished.length)} />
+          {showBand && <Stat label={t.bestBand} value={bands.length ? Math.max(...bands).toFixed(1) : "—"} />}
+          <Stat label={t.latest} value={latestResult} />
+        </div>
+      )}
 
       <h2 className="mb-4 text-lg font-semibold text-slate-900">{t.available}</h2>
       {available.length === 0 ? (
@@ -114,25 +110,37 @@ export default async function StudentDashboard() {
           {available.map(({ test, rule }) => {
             const counts = countQuestions(test.content);
             const resumeId = inProgress.get(test.id);
+            const present = SECTIONS.filter((s) => test.content[s]);
+            const minutes = present.reduce((sum, s) => sum + test.content[s]!.durationMinutes, 0);
+            const time =
+              minutes >= 60
+                ? fmt(t.hoursMinutes, { h: Math.floor(minutes / 60), m: minutes % 60 })
+                : fmt(t.minutesShort, { n: minutes });
             return (
               <article key={test.id} className={cx(ui.card, "flex flex-col p-6 transition hover:-translate-y-0.5 hover:shadow-md")}>
                 <h3 className="font-semibold text-balance text-slate-900">{test.title}</h3>
                 {test.description && <p className="mt-1 line-clamp-2 text-sm text-pretty text-slate-500">{test.description}</p>}
-                <ul className="mt-4 flex flex-wrap gap-2">
-                  {(["listening", "reading", "grammar", "vocabulary", "writing", "speaking"] as const).map((s) =>
-                    test.content[s] ? (
-                      <li key={s} className={cx("rounded-md px-2 py-1 text-xs font-medium", SECTION_STYLE[s])}>
+                {/* What the student is committing to, before they press Start. */}
+                <p className="mt-4 text-sm font-semibold text-slate-900">
+                  {fmt(t.commitment, { sections: present.length, time })}
+                  {rule.state === "open" && rule.max === 1 && rule.used === 0 && <> · {t.oneAttempt}</>}
+                </p>
+                <ul className="mt-2 flex flex-wrap gap-1.5">
+                  {present.map((s) => (
+                    <li key={s}>
+                      <SectionChip section={s}>
                         {m.common.sections[s]} · {fmt(t.minutesShort, { n: test.content[s]!.durationMinutes })}
                         {s !== "writing" && ` · ${fmt(t.questionsShort, { n: counts[s] })}`}
-                      </li>
-                    ) : null,
-                  )}
+                      </SectionChip>
+                    </li>
+                  ))}
                 </ul>
-                {(test.closesAt || (rule.state === "open" && rule.max != null)) && (
+                {!resumeId && <p className="mt-3 text-xs leading-relaxed text-slate-600">{t.backToBack}</p>}
+                {(test.closesAt || (rule.state === "open" && rule.max != null && rule.max > 1)) && (
                   <p className="mt-3 text-xs text-slate-500">
                     {test.closesAt && fmt(t.closesAt, { time: formatDate(test.closesAt) })}
-                    {test.closesAt && rule.state === "open" && rule.max != null && " · "}
-                    {rule.state === "open" && rule.max != null && fmt(t.attemptsLeft, { n: rule.max - rule.used })}
+                    {test.closesAt && rule.state === "open" && rule.max != null && rule.max > 1 && " · "}
+                    {rule.state === "open" && rule.max != null && rule.max > 1 && fmt(t.attemptsLeft, { n: rule.max - rule.used })}
                   </p>
                 )}
                 <div className="mt-auto">
@@ -158,9 +166,30 @@ export default async function StudentDashboard() {
 
       <h2 className="mt-12 mb-4 text-lg font-semibold text-slate-900">{t.myResults}</h2>
       {finished.length === 0 ? (
-        <EmptyState title={t.noResultsTitle} description={t.noResultsDesc} />
+        <p className="rounded-2xl border border-dashed border-slate-300 px-6 py-8 text-center text-sm text-slate-600">{t.firstTest}</p>
       ) : (
-        <div className={cx(ui.card, "overflow-x-auto")}>
+        <>
+        {/* Phones: one row per result, the overall score and status in view without sideways scrolling. */}
+        <ul className="space-y-2 sm:hidden">
+          {finished.map(({ attempt: a, testTitle, content }) => (
+            <li key={a.id}>
+              <Link href={`/student/results/${a.id}`} className={cx(ui.card, "flex items-center gap-3 p-4 hover:bg-slate-50")}>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-slate-900">{testTitle}</span>
+                  <span className="mt-0.5 block text-xs text-slate-600">{formatDate(a.submittedAt)}</span>
+                  <span className="mt-1.5 block">
+                    <StatusBadge status={a.status} labels={m.common.statuses} />
+                  </span>
+                </span>
+                <span className="text-right">
+                  <span className="block text-xs text-slate-600">{m.common.overall}</span>
+                  <ResultCell attempt={a} content={content} />
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <div className={cx(ui.card, "hidden overflow-x-auto sm:block")}>
           <table className="w-full">
             <thead className="border-b border-slate-100 bg-slate-50/70">
               <tr>
@@ -194,6 +223,7 @@ export default async function StudentDashboard() {
             </tbody>
           </table>
         </div>
+        </>
       )}
     </>
   );

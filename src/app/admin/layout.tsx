@@ -42,5 +42,5 @@ async function StaffNav() {
 
 async function StaffPanelLabel() {
   const m = await getMessages();
-  return <span className="block text-xs text-slate-500">{m.common.staffPanel}</span>;
+  return <span className="block text-xs text-slate-400">{m.common.staffPanel}</span>;
 }

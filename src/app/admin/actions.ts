@@ -1,7 +1,8 @@
 "use server";
 
+import { PASSWORD_MIN, TEMP_PASSWORD_MIN } from "@/lib/passwords";
 import bcrypt from "bcryptjs";
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -142,6 +143,18 @@ const wholeBand = z.coerce.number().int().min(0).max(9);
 
 export type GradeState = { ok?: boolean; error?: string };
 
+/** "Save and grade next": the oldest other submission still waiting, or the waiting list when none is left. */
+async function goToNextUngraded(after: number): Promise<never> {
+  const [next] = await db
+    .select({ id: attempts.id })
+    .from(attempts)
+    .innerJoin(users, eq(attempts.userId, users.id))
+    .where(and(eq(attempts.status, "submitted"), ne(attempts.id, after), eq(users.role, "student")))
+    .orderBy(asc(attempts.submittedAt))
+    .limit(1);
+  redirect(next ? `/admin/attempts/${next.id}` : "/admin/attempts?status=submitted");
+}
+
 export async function gradeAttempt(_prev: GradeState, formData: FormData): Promise<GradeState> {
   const [teacher, m] = await Promise.all([staff(), getMessages()]);
   const t = m.grade;
@@ -181,6 +194,7 @@ export async function gradeAttempt(_prev: GradeState, formData: FormData): Promi
       })
       .where(eq(attempts.id, attempt.id));
     refresh();
+    if (formData.get("next") === "1") await goToNextUngraded(attempt.id);
     return { ok: true };
   }
 
@@ -243,6 +257,7 @@ export async function gradeAttempt(_prev: GradeState, formData: FormData): Promi
     .where(eq(attempts.id, attempt.id));
 
   refresh();
+  if (formData.get("next") === "1") await goToNextUngraded(attempt.id);
   return { ok: true };
 }
 
@@ -288,7 +303,7 @@ const newUserSchema = (t: Messages["users"]) =>
         ctx.addIssue({ code: "custom", message: t.errStaffEmail });
       } else if (d.role === "student" && !(email ? z.email().safeParse(d.login).success : STUDENT_ID.test(d.login))) {
         ctx.addIssue({ code: "custom", message: t.errLogin });
-      } else if (d.password !== "" && d.password.length < 6) {
+      } else if (d.password !== "" && d.password.length < TEMP_PASSWORD_MIN) {
         ctx.addIssue({ code: "custom", message: t.errPassword });
       } else if (d.password === "" && (d.role !== "student" || email)) {
         // Only a student ID can stand in for the first password.
@@ -316,6 +331,10 @@ export async function createUser(_prev: UserFormState, formData: FormData): Prom
 
   // No password typed for a student: their student ID is the first one, and they must change it.
   const idAsPassword = parsed.data.password === "";
+  // A password the user keeps follows the same rule as one they choose themselves.
+  if (!idAsPassword && formData.get("mustChange") !== "on" && parsed.data.password.length < PASSWORD_MIN) {
+    return { error: fmt(t.errPasswordKept, { n: PASSWORD_MIN }) };
+  }
   await db.insert(users).values({
     name,
     login,
@@ -350,7 +369,10 @@ export async function importStudents(_prev: ImportStudentsState, formData: FormD
   const { students, errors, duplicates } = parseStudentList(String(formData.get("list") ?? ""));
   if (students.length === 0) return { error: m.users.bulkEmpty, unreadable: errors };
   const shared = String(formData.get("password") ?? "");
-  if (shared && shared.length < 6) return { error: m.users.errPassword };
+  if (shared && shared.length < TEMP_PASSWORD_MIN) return { error: m.users.errPassword };
+  if (shared && formData.get("mustChange") !== "on" && shared.length < PASSWORD_MIN) {
+    return { error: fmt(m.users.errPasswordKept, { n: PASSWORD_MIN }) };
+  }
 
   const ids = students.map((s) => s.studentId);
   const taken = new Set<string>();
@@ -422,7 +444,7 @@ export async function resetPassword(_prev: UserFormState, formData: FormData): P
   const [target, m] = await Promise.all([manageableUser(Number(formData.get("userId"))), getMessages()]);
   if (!target) return { error: m.users.errCantChange };
   const password = String(formData.get("password") ?? "");
-  if (password.length < 6) return { error: m.users.errPassword };
+  if (password.length < TEMP_PASSWORD_MIN) return { error: m.users.errPassword };
   // The user knows only the password the staff member gave them: they choose their own at next sign-in.
   await db
     .update(users)

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
 import type { Messages } from "@/i18n";
 
 /** 20×20 outline icons, one stroke weight (drawn for this menu). */
@@ -31,14 +32,21 @@ function NavIcon({ name }: { name: keyof typeof ICONS }) {
   );
 }
 
-// Phones: one row that scrolls sideways on its own, so it never widens the page. Desktop: a column.
-const NAV = "-mx-4 flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0";
+// Phones: one row that scrolls sideways on its own, so it never widens the page; its edges fade to show
+// there is more. Desktop: a column.
+const NAV =
+  "scroll-fade-x -mx-4 flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:[mask-image:none]";
 
 /** Staff navigation in the interface language. usePathname() is runtime data, so render inside <Suspense>. */
 export function AdminNav({ labels }: { labels: Messages["nav"] }) {
   const pathname = usePathname();
+  const ref = useRef<HTMLElement>(null);
+  // On a phone the strip scrolls; keep the current page in view (Statistics and Users sit off-screen).
+  useEffect(() => {
+    ref.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [pathname]);
   return (
-    <nav className={NAV}>
+    <nav ref={ref} className={NAV}>
       {LINKS.map((l) => {
         const active = pathname != null && (l.href === "/admin" ? pathname === "/admin" : pathname.startsWith(l.href));
         return (

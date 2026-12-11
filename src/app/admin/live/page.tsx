@@ -2,7 +2,10 @@ import { and, asc, desc, eq, gte, ne, type SQL } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AutoRefresh } from "@/components/AutoRefresh";
+import { Icon } from "@/components/icons";
 import { cx, EmptyState, PageHeader, ui } from "@/components/ui";
+import type { TestContent } from "@/lib/test-schema";
+import { ClassroomPlayer } from "./ClassroomPlayer";
 import { db } from "@/db";
 import { attempts, tests, users } from "@/db/schema";
 import { fmt } from "@/i18n";
@@ -16,6 +19,13 @@ export const metadata: Metadata = { title: "Live" };
 
 /** No answer saved for this long while a section runs: the student may have lost the connection. */
 const QUIET_MS = 3 * 60_000;
+
+/** Recordings of a classroom-mode listening section (played by the teacher), or none. */
+function classroomAudio(content: TestContent): string[] {
+  const l = content.listening;
+  if (!l?.classroomMode) return [];
+  return [l.audioUrl, ...l.parts.map((p) => p.audioUrl)].filter((u): u is string => typeof u === "string" && u.length > 0);
+}
 
 function clock(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
@@ -33,11 +43,16 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
   const testId = Number(sp.test) || null;
   const group = typeof sp.group === "string" && sp.group ? sp.group : null;
 
-  const where: SQL[] = [eq(attempts.status, "in_progress")];
+  // Students only: a teacher trying the test out is not someone to watch.
+  const where: SQL[] = [eq(attempts.status, "in_progress"), eq(users.role, "student")];
   if (testId) where.push(eq(attempts.testId, testId));
   if (group) where.push(eq(users.groupName, group));
   const [y, mo, d] = dayIn(new Date()).split("-").map(Number);
-  const finishedWhere: SQL[] = [ne(attempts.status, "in_progress"), gte(attempts.submittedAt, startOfDay(y, mo, d))];
+  const finishedWhere: SQL[] = [
+    ne(attempts.status, "in_progress"),
+    gte(attempts.submittedAt, startOfDay(y, mo, d)),
+    eq(users.role, "student"),
+  ];
   if (testId) finishedWhere.push(eq(attempts.testId, testId));
   if (group) finishedWhere.push(eq(users.groupName, group));
 
@@ -58,6 +73,21 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
     studentGroups(),
   ]);
   const now = serverNow();
+
+  // Classroom listening: the player for the chosen test (or the only test being taken), so the
+  // teacher runs the room from this page instead of the test's edit form.
+  const runningTests = [...new Set(rows.map((r) => r.attempt.testId))];
+  const playerTestId = testId ?? (runningTests.length === 1 ? runningTests[0] : null);
+  const playerRow = rows.find((r) => r.attempt.testId === playerTestId);
+  const playerTest =
+    playerRow != null
+      ? { title: playerRow.testTitle, content: playerRow.content }
+      : playerTestId != null
+        ? (await db.select({ title: tests.title, content: tests.content }).from(tests).where(eq(tests.id, playerTestId)))[0]
+        : undefined;
+  const playerUrls = playerTest ? classroomAudio(playerTest.content) : [];
+  const inListening = rows.filter((r) => r.attempt.testId === playerTestId && r.attempt.currentSection === "listening");
+  const waiting = inListening.filter((r) => sectionDeadline(r.attempt, r.content) == null).length;
 
   return (
     <>
@@ -98,6 +128,16 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
         </button>
       </form>
 
+      {playerTest && playerUrls.length > 0 && (
+        <ClassroomPlayer
+          key={playerTestId}
+          title={playerTest.title}
+          urls={playerUrls}
+          status={fmt(t.classroomStatus, { w: waiting, s: inListening.length - waiting })}
+          t={{ classroomAudio: t.classroomAudio, classroomHelp: t.classroomHelp, recording: t.recording }}
+        />
+      )}
+
       <div className="mb-5 flex flex-wrap gap-3 text-sm">
         <span className="rounded-full bg-indigo-50 px-3.5 py-1.5 font-medium text-indigo-700 ring-1 ring-indigo-200">
           {fmt(t.taking, { n: rows.length })}
@@ -105,13 +145,67 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
         <span className="rounded-full bg-emerald-50 px-3.5 py-1.5 font-medium text-emerald-700 ring-1 ring-emerald-200">
           {fmt(t.finishedToday, { n: finished.length })}
         </span>
-        <span className="py-1.5 text-slate-500">{t.refreshNote}</span>
       </div>
 
       {rows.length === 0 ? (
         <EmptyState title={t.emptyTitle} description={t.emptyDesc} />
       ) : (
-        <div className={cx(ui.card, "overflow-x-auto")}>
+        <>
+        {/* Phones: time left, quiet and left-page flags stay in view instead of off the right edge. */}
+        <ul className="space-y-2 sm:hidden">
+          {rows.map(({ attempt: a, content, name, group: g }) => {
+            const order = availableSections(content);
+            const deadline = sectionDeadline(a, content);
+            const left = deadline == null ? null : deadline - now;
+            const seen = a.lastSeenAt?.getTime() ?? a.sectionStartedAt?.getTime() ?? null;
+            const quiet = left != null && left > 0 && seen != null && now - seen > QUIET_MS;
+            return (
+              <li key={a.id}>
+                <Link
+                  href={`/admin/attempts/${a.id}`}
+                  className={cx(ui.card, "block p-4 hover:bg-slate-50", quiet && "border-amber-300 bg-amber-50")}
+                >
+                  <span className="flex items-start justify-between gap-3">
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium text-slate-900">{name}</span>
+                      <span className="mt-0.5 block text-xs text-slate-600">
+                        {a.currentSection
+                          ? `${m.common.sections[a.currentSection]} · ${order.indexOf(a.currentSection) + 1}/${order.length}`
+                          : "—"}
+                        {g && ` · ${g}`}
+                      </span>
+                    </span>
+                    <span className="shrink-0 font-mono text-sm font-semibold tabular-nums">
+                      {left == null ? (
+                        <span className="font-sans text-xs font-normal text-slate-600">{t.instructions}</span>
+                      ) : left > 0 ? (
+                        <span className={left < 5 * 60_000 ? "text-amber-800" : "text-slate-900"}>{clock(left)}</span>
+                      ) : (
+                        <span className="font-sans text-xs font-normal text-slate-600">{t.timeOver}</span>
+                      )}
+                    </span>
+                  </span>
+                  {(quiet || (a.leftCount ?? 0) > 0) && (
+                    <span className="mt-2 flex flex-wrap gap-2 text-xs">
+                      {quiet && seen != null && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">
+                          <Icon name="alert" className="size-3.5" />
+                          {fmt(t.quietBadge, { n: Math.round((now - seen) / 60_000) })}
+                        </span>
+                      )}
+                      {(a.leftCount ?? 0) > 0 && (
+                        <span className="rounded-full bg-red-50 px-2 py-0.5 font-semibold text-red-800 ring-1 ring-red-200">
+                          {t.leftPage}: {a.leftCount}
+                        </span>
+                      )}
+                    </span>
+                  )}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+        <div className={cx(ui.card, "hidden overflow-x-auto sm:block")}>
           <table className="w-full">
             <thead className="border-b border-slate-100 bg-slate-50/70">
               <tr>
@@ -132,7 +226,7 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
                 const seen = a.lastSeenAt?.getTime() ?? a.sectionStartedAt?.getTime() ?? null;
                 const quiet = left != null && left > 0 && seen != null && now - seen > QUIET_MS;
                 return (
-                  <tr key={a.id} className={cx("hover:bg-slate-50/60", quiet && "bg-amber-50/60")}>
+                  <tr key={a.id} className={cx("hover:bg-slate-50/60", quiet && "bg-amber-50")}>
                     <td className={ui.td}>
                       <p className="font-medium text-slate-900">{name}</p>
                       <p className="text-xs text-slate-500">
@@ -144,7 +238,7 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
                     <td className={cx(ui.td, "whitespace-nowrap")}>
                       {a.currentSection ? m.common.sections[a.currentSection] : "—"}
                       {a.currentSection && (
-                        <span className="text-slate-400">
+                        <span className="text-slate-500">
                           {" "}
                           · {order.indexOf(a.currentSection) + 1}/{order.length}
                         </span>
@@ -159,12 +253,20 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
                         <span className="font-sans text-slate-500">{t.timeOver}</span>
                       )}
                     </td>
-                    <td className={cx(ui.td, "whitespace-nowrap text-sm", quiet ? "font-medium text-amber-800" : "text-slate-500")}>
-                      {seen == null
-                        ? "—"
-                        : now - seen < 60_000
-                          ? fmt(t.secondsAgo, { n: Math.max(0, Math.round((now - seen) / 1000)) })
-                          : fmt(t.minutesAgo, { n: Math.round((now - seen) / 60_000) })}
+                    <td className={cx(ui.td, "whitespace-nowrap text-sm text-slate-600")}>
+                      {/* A quiet student is said in words, not only by the row's tint. */}
+                      {quiet && seen != null ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900 ring-1 ring-amber-300">
+                          <Icon name="alert" className="size-3.5" />
+                          {fmt(t.quietBadge, { n: Math.round((now - seen) / 60_000) })}
+                        </span>
+                      ) : seen == null ? (
+                        "—"
+                      ) : now - seen < 60_000 ? (
+                        fmt(t.secondsAgo, { n: Math.max(0, Math.round((now - seen) / 1000)) })
+                      ) : (
+                        fmt(t.minutesAgo, { n: Math.round((now - seen) / 60_000) })
+                      )}
                     </td>
                     <td className={cx(ui.td, "text-center tabular-nums", (a.leftCount ?? 0) > 0 && "font-semibold text-red-700")}>
                       {a.leftCount ?? 0}
@@ -179,8 +281,9 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
               })}
             </tbody>
           </table>
-          <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">{t.quietHelp}</p>
+          <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-600">{t.quietHelp}</p>
         </div>
+        </>
       )}
     </>
   );

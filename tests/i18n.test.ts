@@ -13,9 +13,25 @@ function flatten(value: unknown, path = ""): Map<string, string> {
   return out;
 }
 
-const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+/** The values a text needs: "{name}", and "{n}" for a plural count "{n, plural, one {…} other {…}}". */
+const placeholders = (s: string) =>
+  [
+    ...new Set(
+      [...s.replace(/\{(\w+), plural,(?:\s*\w+ \{[^{}]*\})+\s*\}/g, "{$1}").matchAll(/\{(\w+)\}/g)].map((m) => m[1]),
+    ),
+  ].sort();
 
 describe("fmt", () => {
+  it("picks the word form for a count", () => {
+    const en = "{n, plural, one {# task} other {# tasks}} left";
+    expect(fmt(en, { n: 1 })).toBe("1 task left");
+    expect(fmt(en, { n: 0 })).toBe("0 tasks left");
+    expect(fmt(en, { n: 21 })).toBe("21 tasks left");
+    const ru = "{n, plural, one {# раз} few {# раза} other {# раз}}";
+    expect([1, 2, 5, 21, 22].map((n) => fmt(ru, { n }))).toEqual(["1 раз", "2 раза", "5 раз", "21 раз", "22 раза"]);
+    expect(fmt(en, {})).toBe(en);
+  });
+
   it("fills placeholders and leaves unknown ones alone", () => {
     expect(fmt("Hello, {name}! {n} new", { name: "Ali", n: 3 })).toBe("Hello, Ali! 3 new");
     expect(fmt("{missing} stays", {})).toBe("{missing} stays");

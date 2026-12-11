@@ -1,10 +1,10 @@
-import { eq } from "drizzle-orm";
+import { and, count, eq, ne } from "drizzle-orm";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { AnswerReview, ScoreCards, SpeakingReview, WritingReview } from "@/components/results";
+import { AnswerReview, ScoreCards, ScoreStrip, SpeakingReview, WritingReview } from "@/components/results";
 import { BackLink, PageHeader, StatusBadge } from "@/components/ui";
 import { db } from "@/db";
-import { users } from "@/db/schema";
+import { attempts, users } from "@/db/schema";
 import { fmt } from "@/i18n";
 import { dateFormatter, getMessages } from "@/i18n/server";
 import { loadAttemptWithTest } from "@/lib/attempts";
@@ -22,7 +22,14 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
   const row = await loadAttemptWithTest(Number(attemptId));
   if (!row) notFound();
   const { attempt, test } = row;
-  const [student] = await db.select({ name: users.name, login: users.login }).from(users).where(eq(users.id, attempt.userId));
+  const [[student], [others]] = await Promise.all([
+    db.select({ name: users.name, login: users.login }).from(users).where(eq(users.id, attempt.userId)),
+    db
+      .select({ n: count() })
+      .from(attempts)
+      .innerJoin(users, eq(attempts.userId, users.id))
+      .where(and(eq(attempts.status, "submitted"), ne(attempts.id, attempt.id), eq(users.role, "student"))),
+  ]);
 
   const marked = QUESTION_SECTIONS.flatMap((s) => {
     const m = markSection(test.content, s, attempt.answers);
@@ -50,7 +57,7 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
                 label={attempt.retakeAllowed ? t.retakeUndo : t.retakeAllow}
               />
             )}
-            <DeleteAttemptButton attemptId={attempt.id} label={msg.common.delete} confirmText={t.deleteConfirm} />
+            <DeleteAttemptButton attemptId={attempt.id} label={msg.common.delete} confirmText={t.deleteConfirm} cancelLabel={msg.common.cancel} />
           </>
         }
       />
@@ -66,17 +73,27 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
           )}
         </div>
       )}
-      <ScoreCards attempt={attempt} content={test.content} />
+      {/* Phones: one compact line of scores, so the essay and the marking form come first. */}
+      <div className="sm:hidden">
+        <ScoreStrip attempt={attempt} content={test.content} />
+      </div>
+      <div className="hidden sm:block">
+        <ScoreCards attempt={attempt} content={test.content} />
+      </div>
 
+      {/* Order on narrow screens: what to mark, the form, then the auto-marked answers.
+          Wide screens: the form sits in its own column beside both. */}
       <div className="mt-8 grid gap-8 xl:grid-cols-[1fr_24rem]">
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0 space-y-6 xl:col-start-1 xl:row-start-1">
           <WritingReview content={test.content} attempt={attempt} showScores={false} />
           <SpeakingReview content={test.content} attempt={attempt} />
+        </div>
+        <div className="min-w-0 space-y-6 xl:col-start-1 xl:row-start-2">
           {marked.map((m) => (
             <AnswerReview key={m.section} title={fmt(t.answers, { section: msg.common.sections[m.section] })} marked={m.marked} />
           ))}
         </div>
-        <div>
+        <div className="xl:col-start-2 xl:row-span-2 xl:row-start-1">
           {attempt.status === "in_progress" ? (
             <p className="rounded-xl bg-indigo-50 px-4 py-3 text-sm text-indigo-800 ring-1 ring-indigo-200">
               {t.inProgress}
@@ -93,6 +110,7 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
               feedback={attempt.feedback}
               speakingBand={attempt.speakingBand}
               rubric={general && test.content.writing ? writingRubric(test.content) : undefined}
+              waiting={others.n}
               t={{ ...msg.grade, saving: msg.common.saving }}
             />
           )}

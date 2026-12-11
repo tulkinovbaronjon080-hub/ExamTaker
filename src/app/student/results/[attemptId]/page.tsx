@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { AnswerReview, ScoreCards, SpeakingReview, WritingReview } from "@/components/results";
+import { Icon } from "@/components/icons";
 import { BackLink, cx, PageHeader, StatusBadge, ui } from "@/components/ui";
 import { fmt } from "@/i18n";
 import { dateFormatter, getMessages } from "@/i18n/server";
@@ -10,6 +11,11 @@ import { isGeneral, markSection } from "@/lib/scoring";
 import { QUESTION_SECTIONS } from "@/lib/test-schema";
 
 export const metadata: Metadata = { title: "Results" };
+
+/** Submitted in the last half hour: the student has just finished and lands here from the exam. */
+function justSubmitted(at: Date | null): boolean {
+  return at != null && Date.now() - at.getTime() < 30 * 60_000;
+}
 
 export default async function ResultsPage({ params }: PageProps<"/student/results/[attemptId]">) {
   const [user, msg, formatDate] = await Promise.all([requireUser(), getMessages(), dateFormatter()]);
@@ -27,6 +33,12 @@ export default async function ResultsPage({ params }: PageProps<"/student/result
   });
   const fb = attempt.feedback;
   const general = isGeneral(test.content);
+  // The section the student did best in, to end the test on what went well before the list of answers.
+  const best = marked
+    .map((m) => ({ section: m.section, c: m.marked.filter((q) => q.isCorrect).length, t: m.marked.length }))
+    .filter((x) => x.t > 0 && x.c > 0)
+    .sort((a, b) => b.c / b.t - a.c / a.t)[0];
+  const fresh = justSubmitted(attempt.submittedAt);
 
   return (
     <>
@@ -36,6 +48,22 @@ export default async function ResultsPage({ params }: PageProps<"/student/result
         description={fmt(t.submittedOn, { date: formatDate(attempt.submittedAt) })}
         actions={<StatusBadge status={attempt.status} labels={msg.common.statuses} />}
       />
+      {fresh && (
+        <section className="mb-6 flex gap-4 rounded-2xl bg-emerald-50 p-5 ring-1 ring-emerald-200">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-emerald-600 text-white">
+            <Icon name="check" className="size-5" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="font-semibold text-emerald-900">{t.doneTitle}</h2>
+            <p className="mt-1 text-sm leading-relaxed text-emerald-900">{t.doneSaved}</p>
+            {best && test.showAnswers && (
+              <p className="mt-1 text-sm font-medium text-emerald-900">
+                {fmt(t.strongest, { section: L[best.section], c: best.c, t: best.t })}
+              </p>
+            )}
+          </div>
+        </section>
+      )}
       <ScoreCards attempt={attempt} content={test.content} />
 
       {attempt.status === "submitted" && (test.content.writing || test.content.speaking) && (

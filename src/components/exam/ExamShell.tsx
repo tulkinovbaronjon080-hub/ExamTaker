@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { beginSection, finishSection, reportLeave, saveAnswers } from "@/app/exam/actions";
+import { Icon } from "@/components/icons";
 import { countWords } from "@/lib/scoring";
 import { ListeningPlayer } from "./ListeningPlayer";
 import { OptionOrderContext, QuestionGroups } from "./QuestionGroups";
@@ -11,6 +13,7 @@ const AUTOSAVE_MS = 10_000;
 import { ReadingPassage } from "./ReadingPassage";
 import { MicCheck } from "./MicCheck";
 import { SpeakingQuestion } from "./SpeakingQuestion";
+import { inSystemPrompt } from "./focus-guard";
 import { type ExamPart, type ExamProps, PREFIX } from "./types";
 
 type Theme = "standard" | "dark" | "yellow";
@@ -69,6 +72,48 @@ function useRemaining(deadline: number | null, serverNow: number): number | null
   return deadline ? Math.max(0, deadline - now) : null;
 }
 
+/** True on screens wide enough for two panes side by side (md and up). */
+function useWide() {
+  return useSyncExternalStore(
+    (cb) => {
+      const mq = window.matchMedia("(min-width: 768px)");
+      mq.addEventListener("change", cb);
+      return () => mq.removeEventListener("change", cb);
+    },
+    () => window.matchMedia("(min-width: 768px)").matches,
+    () => true,
+  );
+}
+
+/** Close a popover on Esc or a click outside it, and give focus back to its trigger. */
+function useDismiss(open: boolean, close: () => void, box: React.RefObject<HTMLElement | null>, trigger: React.RefObject<HTMLElement | null>) {
+  const closeRef = useRef(close);
+  useEffect(() => {
+    closeRef.current = close;
+  });
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        closeRef.current();
+        trigger.current?.focus();
+      }
+    };
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!box.current?.contains(t) && !trigger.current?.contains(t)) closeRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, [open, box, trigger]);
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
 function formatClock(ms: number) {
   const total = Math.ceil(ms / 1000);
   const m = Math.floor(total / 60);
@@ -93,6 +138,8 @@ export function ExamShell(props: ExamProps) {
   const [currentQ, setCurrentQ] = useState<number | null>(null);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // Phones show one pane at a time (Reading: passage or questions; Writing: task or answer).
+  const [mobilePane, setMobilePane] = useState<"left" | "right">("left");
   const [timeUp, setTimeUp] = useState(false);
   const [pending, startTransition] = useTransition();
 
@@ -129,18 +176,44 @@ export function ExamShell(props: ExamProps) {
   const answersRef = useRef(answers);
   const dirty = useRef(false);
 
-  const flush = useCallback(async () => {
+  // A failed save (lost connection) is retried by itself: 5 s, 10 s, 20 s, then every 30 s.
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const failures = useRef(0);
+  const [retryTick, setRetryTick] = useState(0);
+  const flush = useCallback(async (): Promise<void> => {
     if (!dirty.current) return;
     dirty.current = false;
+    if (retryTimer.current) {
+      clearTimeout(retryTimer.current);
+      retryTimer.current = null;
+    }
     setSaveState("saving");
     try {
       const res = await saveAnswers(attemptId, section, answersRef.current);
-      setSaveState(res.ok ? "saved" : "error");
+      if (!res.ok) throw new Error("not saved");
+      failures.current = 0;
+      setSaveState("saved");
     } catch {
       dirty.current = true;
+      failures.current += 1;
       setSaveState("error");
+      const wait = Math.min(30_000, 5_000 * 2 ** (failures.current - 1));
+      retryTimer.current = setTimeout(() => {
+        retryTimer.current = null;
+        setRetryTick((n) => n + 1);
+      }, wait);
     }
   }, [attemptId, section]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a retry timer or the "online" event fired
+    if (retryTick > 0) void flush();
+  }, [retryTick, flush]);
+  // Coming back online saves at once instead of waiting for the next retry.
+  useEffect(() => {
+    const onOnline = () => setRetryTick((n) => n + 1);
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, []);
 
   // At most one save every AUTOSAVE_MS while the student works (not one per keystroke), so a
   // full exam room doesn't flood the server. Leaving the page and finishing save at once.
@@ -156,31 +229,46 @@ export function ExamShell(props: ExamProps) {
   useEffect(
     () => () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
+      if (retryTimer.current) clearTimeout(retryTimer.current);
     },
     [],
   );
 
   /* ---------- leaving the exam page ---------- */
   // Switching to another tab or program while the clock runs is counted and shown to the teacher.
+  // A hidden page counts at once. Losing focus counts only after 2 seconds away, so a stray click on
+  // the taskbar or a notification does not; the browser's own permission prompts never count.
   const [leftCount, setLeftCount] = useState(props.leftCount ?? 0);
+  const [leaveNoticeSeen, setLeaveNoticeSeen] = useState(false);
   useEffect(() => {
     if (deadline == null) return;
     let away = !document.hasFocus() || document.visibilityState === "hidden";
+    let pending: ReturnType<typeof setTimeout> | undefined;
     const leave = () => {
+      clearTimeout(pending);
       if (away) return;
       away = true;
       setLeftCount((c) => c + 1);
       reportLeave(attemptId).catch(() => {});
     };
+    const onBlur = () => {
+      if (inSystemPrompt()) return;
+      clearTimeout(pending);
+      pending = setTimeout(() => {
+        if (!document.hasFocus() && !inSystemPrompt()) leave();
+      }, 2000);
+    };
     const back = () => {
+      clearTimeout(pending);
       away = false;
     };
     const onVisibility = () => (document.visibilityState === "hidden" ? leave() : back());
-    window.addEventListener("blur", leave);
+    window.addEventListener("blur", onBlur);
     window.addEventListener("focus", back);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      window.removeEventListener("blur", leave);
+      clearTimeout(pending);
+      window.removeEventListener("blur", onBlur);
       window.removeEventListener("focus", back);
       document.removeEventListener("visibilitychange", onVisibility);
     };
@@ -247,6 +335,7 @@ export function ExamShell(props: ExamProps) {
       const partIdx = parts.findIndex((p) => p.numbers.includes(n));
       if (partIdx >= 0) setActivePart(partIdx);
       setCurrentQ(n);
+      setMobilePane("right");
       requestAnimationFrame(() => {
         const el = document.getElementById(section === "writing" ? `task-${n}` : `q-${n}`);
         el?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -262,6 +351,36 @@ export function ExamShell(props: ExamProps) {
     if (next != null) goTo(next);
   };
 
+  // Keyboard: Alt+N next question, Alt+P previous (by key position, so any keyboard layout works).
+  const stepRef = useRef(step);
+  useEffect(() => {
+    stepRef.current = step;
+  });
+  useEffect(() => {
+    if (deadline == null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.code === "KeyN") {
+        e.preventDefault();
+        stepRef.current(1);
+      } else if (e.code === "KeyP") {
+        e.preventDefault();
+        stepRef.current(-1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [deadline]);
+
+  // Text size scales the whole exam (header, timer and navigator too), not just the questions.
+  useEffect(() => {
+    const html = document.documentElement;
+    html.style.fontSize = settings.zoom === 1 ? "" : `${settings.zoom * 100}%`;
+    return () => {
+      html.style.fontSize = "";
+    };
+  }, [settings.zoom]);
+
   const toggleFlag = useCallback(
     (n: number) => setFlagList((prev) => (prev.includes(n) ? prev.filter((x) => x !== n) : [...prev, n])),
     [setFlagList],
@@ -271,6 +390,8 @@ export function ExamShell(props: ExamProps) {
   return (
     <OptionOrderContext value={props.optionOrder}>
     <div
+      // The exam is in English whatever the interface language, so screen readers use an English voice here.
+      lang="en"
       className="exam-root flex h-dvh flex-col bg-exam-bg text-exam-fg"
       data-theme={settings.theme === "standard" ? undefined : settings.theme}
     >
@@ -285,10 +406,33 @@ export function ExamShell(props: ExamProps) {
         finishing={pending}
       />
 
-      {deadline != null && leftCount > 0 && (
-        <div role="alert" className="border-b border-red-200 bg-red-50 px-5 py-2 text-sm text-red-800">
-          You left the exam page {leftCount === 1 ? "once" : `${leftCount} times`}. This is recorded and your
-          teacher will see it. Stay on this page until you finish.
+      {deadline != null && saveState === "error" && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 border-b border-exam-danger-border bg-exam-danger-bg px-5 py-2.5 text-sm text-exam-danger"
+        >
+          <Icon name="cloudOff" className="mt-0.5 size-5" />
+          <p>
+            <strong>Your latest answers are not saved yet</strong> (no connection). Keep working and do not close
+            this page: we will keep trying to save them.
+          </p>
+        </div>
+      )}
+
+      {deadline != null && leftCount > 0 && !leaveNoticeSeen && (
+        <div role="status" className="flex items-start gap-3 border-b border-exam-border bg-exam-muted px-5 py-2.5 text-sm">
+          <Icon name="alert" className="mt-0.5 size-5" />
+          <p className="flex-1">
+            You left the exam page {leftCount === 1 ? "once" : `${leftCount} times`}. Your teacher can see this. Stay
+            on this page until you finish.
+          </p>
+          <button
+            type="button"
+            onClick={() => setLeaveNoticeSeen(true)}
+            className="-my-1 min-h-9 shrink-0 rounded-md border border-exam-border px-3 font-medium hover:bg-exam-panel"
+          >
+            OK
+          </button>
         </div>
       )}
 
@@ -299,7 +443,7 @@ export function ExamShell(props: ExamProps) {
           {props.listening?.classroomMode && (
             // Classroom mode: the recording comes from the room speakers, so there is no player here.
             <div className="flex items-center gap-2 border-b border-exam-border bg-exam-panel px-5 py-2.5 text-sm">
-              <span aria-hidden>🔊</span>
+              <Icon name="speaker" />
               <span>
                 The recording is played through the <strong>classroom speakers</strong>. Listen carefully and answer
                 the questions.
@@ -315,7 +459,7 @@ export function ExamShell(props: ExamProps) {
                 onPartChange={setActivePart}
               />
               <label className="flex items-center gap-2 text-sm">
-                <span aria-hidden>🔊</span>
+                <Icon name="speaker" />
                 <span className="sr-only">Volume</span>
                 <input
                   type="range"
@@ -330,7 +474,7 @@ export function ExamShell(props: ExamProps) {
             </div>
           )}
 
-          <main className="min-h-0 flex-1" style={{ zoom: settings.zoom }}>
+          <main className="min-h-0 flex-1">
             {questionParts && (
               <div className="exam-scroll h-full overflow-y-auto">
                 {questionParts.map((part, i) => (
@@ -360,6 +504,9 @@ export function ExamShell(props: ExamProps) {
                 <SplitPane
                   key={i}
                   hidden={i !== activePart}
+                  labels={["Passage", "Questions"]}
+                  pane={mobilePane}
+                  onPane={setMobilePane}
                   left={<ReadingPassage passage={passage} />}
                   right={
                     <div className="px-6 py-6">
@@ -420,8 +567,11 @@ export function ExamShell(props: ExamProps) {
                 <SplitPane
                   key={i}
                   hidden={i !== activePart}
+                  labels={["Task", "Your answer"]}
+                  pane={mobilePane}
+                  onPane={setMobilePane}
                   left={
-                    <div className="exam-scroll h-full overflow-y-auto px-8 py-6">
+                    <div className="exam-scroll h-full overflow-y-auto px-5 py-6 sm:px-8">
                       <h2 className="text-lg font-bold">Part {i + 1}</h2>
                       <p className="mt-1 text-sm text-exam-subtle">
                         {props.format === "ielts" &&
@@ -465,6 +615,7 @@ export function ExamShell(props: ExamProps) {
             onPart={(i) => {
               setActivePart(i);
               setCurrentQ(parts[i].numbers[0] ?? null);
+              setMobilePane("left");
             }}
             onQuestion={goTo}
             onStep={step}
@@ -476,8 +627,10 @@ export function ExamShell(props: ExamProps) {
         <ConfirmFinish
           sectionName={SECTION_NAME[section]}
           unanswered={section === "writing" ? 0 : unanswered}
+          unansweredNumbers={section === "writing" ? [] : allNumbers.filter((n) => !isAnswered(n))}
           flagged={flagList.length}
           isLast={props.sectionNumber === props.totalSections}
+          remaining={remaining ?? 0}
           writingWords={
             section === "writing"
               ? (props.writing?.tasks ?? []).map((t, i) => ({
@@ -489,6 +642,7 @@ export function ExamShell(props: ExamProps) {
           }
           onCancel={() => setConfirmOpen(false)}
           onConfirm={finish}
+          onGoTo={goTo}
         />
       )}
 
@@ -509,40 +663,71 @@ export function ExamShell(props: ExamProps) {
 /* Header                                                               */
 /* ------------------------------------------------------------------ */
 
-function Header({
-  testTitle,
-  candidate,
-  section,
-  sectionNumber,
-  totalSections,
-  remaining,
-  started,
-  saveState,
-  settings,
-  onSettings,
-  onFinish,
-  finishing,
-}: ExamProps & {
-  remaining: number;
-  started: boolean;
-  saveState: "idle" | "saving" | "saved" | "error";
-  settings: Settings;
-  onSettings: (s: Settings) => void;
-  onFinish: () => void;
-  finishing: boolean;
-}) {
-  const [menuOpen, setMenuOpen] = useState(false);
+function Header(
+  props: ExamProps & {
+    remaining: number;
+    started: boolean;
+    saveState: "idle" | "saving" | "saved" | "error";
+    settings: Settings;
+    onSettings: (s: Settings) => void;
+    onFinish: () => void;
+    finishing: boolean;
+  },
+) {
+  const {
+    testTitle,
+    candidate,
+    section,
+    sectionNumber,
+    totalSections,
+    remaining,
+    started,
+    saveState,
+    settings,
+    onSettings,
+    onFinish,
+    finishing,
+  } = props;
+  const [menu, setMenu] = useState<"settings" | "help" | null>(null);
+  const settingsBtn = useRef<HTMLButtonElement>(null);
+  const helpBtn = useRef<HTMLButtonElement>(null);
+  const settingsBox = useRef<HTMLDivElement>(null);
+  const helpBox = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setMenu(null), []);
+  useDismiss(menu === "settings", close, settingsBox, settingsBtn);
+  useDismiss(menu === "help", close, helpBox, helpBtn);
+
   const minutesLeft = Math.ceil(remaining / 60000);
   const urgent = started && remaining <= 5 * 60_000;
   const critical = started && remaining <= 60_000;
 
+  // Screen readers hear the time at 10, 5 and 1 minute left (the visual clock is not announced every second).
+  const [announcement, setAnnouncement] = useState("");
+  const announced = useRef<Set<number>>(new Set());
+  useEffect(() => {
+    if (!started) return;
+    for (const mark of [10, 5, 1]) {
+      if (remaining <= mark * 60_000 && remaining > (mark - 1) * 60_000 && !announced.current.has(mark)) {
+        announced.current.add(mark);
+        setAnnouncement(`${plural(mark, "minute", "minutes")} left in this section.`);
+      }
+    }
+  }, [remaining, started]);
+
+  const sectionShort = `${SECTION_NAME[section].slice(0, 1)} ${sectionNumber}/${totalSections}`;
+  const iconBtn =
+    "inline-flex min-h-10 items-center gap-2 rounded-lg border border-exam-border px-2.5 text-sm font-medium whitespace-nowrap hover:bg-exam-muted sm:px-3";
+
   return (
     <header className="relative z-30 flex h-16 shrink-0 items-center gap-2 border-b border-exam-border bg-exam-panel px-3 sm:gap-4 sm:px-5">
+      <p className="sr-only" aria-live="polite">
+        {announcement}
+      </p>
       <div className="flex min-w-0 items-center gap-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-exam-accent text-sm font-black text-exam-accent-fg">
-          IE
+        {/* The platform's own mark, in the exam's colours. */}
+        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-exam-accent text-xs font-black text-exam-accent-fg">
+          EP
         </span>
-        {/* On a phone the timer and buttons need the room (the name would be cut to a letter or two anyway). */}
         <div className="hidden min-w-0 leading-tight sm:block">
           <p className="truncate text-sm font-semibold">{candidate.name}</p>
           <p className="truncate text-xs text-exam-subtle">
@@ -551,45 +736,83 @@ function Header({
         </div>
       </div>
 
-      <div className="mx-auto flex items-center gap-3">
+      <div className="mx-auto flex items-center gap-2 sm:gap-3">
         <span className="hidden text-sm text-exam-subtle sm:inline">
           {SECTION_NAME[section]} · {sectionNumber}/{totalSections}
+        </span>
+        <span className="text-xs font-semibold whitespace-nowrap text-exam-subtle sm:hidden" aria-label={`${SECTION_NAME[section]}, section ${sectionNumber} of ${totalSections}`}>
+          {sectionShort}
         </span>
         {started && (
           <div
             role="timer"
             aria-live="off"
-            aria-label={`${minutesLeft} minutes remaining`}
-            className={`rounded-full px-4 py-1.5 font-mono text-lg font-bold tabular-nums transition ${
+            aria-label={`${plural(minutesLeft, "minute", "minutes")} remaining`}
+            className={`rounded-full px-3 py-1.5 font-mono text-base font-bold tabular-nums transition sm:px-4 sm:text-lg ${
               critical
-                ? "animate-pulse-soft bg-red-600 text-white"
+                ? "animate-pulse-soft bg-exam-danger text-exam-danger-bg"
                 : urgent
-                  ? "bg-amber-400 text-black"
+                  ? "bg-exam-warn text-exam-panel"
                   : "bg-exam-muted"
             }`}
           >
             {formatClock(remaining)}
           </div>
         )}
+        {started && <SaveState state={saveState} />}
       </div>
 
-      <div className="flex items-center gap-2">
-        {started && (
-          <span className="hidden w-20 text-right text-xs text-exam-subtle md:inline" aria-live="polite">
-            {saveState === "saving" ? "Saving…" : saveState === "saved" ? "✓ Saved" : saveState === "error" ? "⚠ Not saved" : ""}
-          </span>
-        )}
+      <div className="flex items-center gap-1.5 sm:gap-2">
         <div className="relative">
           <button
+            ref={helpBtn}
             type="button"
-            onClick={() => setMenuOpen((o) => !o)}
-            aria-expanded={menuOpen}
-            className="rounded-lg border border-exam-border px-3 py-2 text-sm font-medium whitespace-nowrap hover:bg-exam-muted"
+            onClick={() => setMenu((m) => (m === "help" ? null : "help"))}
+            aria-expanded={menu === "help"}
+            aria-label="Help"
+            className={iconBtn}
           >
-            Settings
+            <Icon name="help" />
+            <span className="hidden lg:inline">Help</span>
           </button>
-          {menuOpen && (
-            <div className="animate-pop-in absolute right-0 mt-2 w-64 origin-top-right rounded-xl border border-exam-border bg-exam-panel p-4 text-sm shadow-xl">
+          {menu === "help" && (
+            <div
+              ref={helpBox}
+              className="animate-pop-in exam-scroll absolute right-0 mt-2 max-h-[70dvh] w-[min(22rem,calc(100vw-1.5rem))] origin-top-right overflow-y-auto rounded-xl border border-exam-border bg-exam-panel p-4 text-sm shadow-xl"
+            >
+              <p className="font-semibold">Instructions: {SECTION_NAME[section]}</p>
+              <ul className="mt-2 list-disc space-y-1 pl-5 leading-relaxed">
+                {instructionsFor(props).map((t) => (
+                  <li key={t}>{t}</li>
+                ))}
+              </ul>
+              {props.help && (
+                <div className="mt-3 rounded-lg border border-exam-border px-3 py-2 leading-relaxed">
+                  <p className="font-semibold">{props.help.title}</p>
+                  <p className="mt-1">{props.help.text}</p>
+                </div>
+              )}
+              <p className="mt-3 text-exam-subtle">If something does not work, raise your hand and tell your teacher.</p>
+            </div>
+          )}
+        </div>
+        <div className="relative">
+          <button
+            ref={settingsBtn}
+            type="button"
+            onClick={() => setMenu((m) => (m === "settings" ? null : "settings"))}
+            aria-expanded={menu === "settings"}
+            aria-label="Settings"
+            className={iconBtn}
+          >
+            <Icon name="sliders" />
+            <span className="hidden lg:inline">Settings</span>
+          </button>
+          {menu === "settings" && (
+            <div
+              ref={settingsBox}
+              className="animate-pop-in absolute right-0 mt-2 w-[min(19rem,calc(100vw-1.5rem))] origin-top-right rounded-xl border border-exam-border bg-exam-panel p-4 text-sm shadow-xl"
+            >
               <p className="mb-2 font-semibold">Text size</p>
               <div className="mb-4 grid grid-cols-3 gap-1">
                 {[
@@ -600,8 +823,9 @@ function Header({
                   <button
                     key={label}
                     type="button"
+                    aria-pressed={settings.zoom === z}
                     onClick={() => onSettings({ ...settings, zoom: z as number })}
-                    className={`rounded-md border px-2 py-1.5 ${
+                    className={`min-h-10 rounded-md border px-1.5 ${
                       settings.zoom === z ? "border-exam-accent bg-exam-accent text-exam-accent-fg" : "border-exam-border"
                     }`}
                   >
@@ -621,8 +845,9 @@ function Header({
                   <button
                     key={t}
                     type="button"
+                    aria-pressed={settings.theme === t}
                     onClick={() => onSettings({ ...settings, theme: t })}
-                    className={`rounded-md border px-3 py-1.5 text-left ${
+                    className={`min-h-10 rounded-md border px-3 text-left ${
                       settings.theme === t ? "border-exam-accent bg-exam-accent text-exam-accent-fg" : "border-exam-border"
                     }`}
                   >
@@ -630,15 +855,27 @@ function Header({
                   </button>
                 ))}
               </div>
+              {section !== "writing" && section !== "speaking" && (
+                <>
+                  <p className="mt-4 mb-1 font-semibold">Keyboard</p>
+                  <p className="text-exam-subtle">
+                    <kbd className="rounded border border-exam-border px-1 font-mono text-xs">Alt</kbd> +{" "}
+                    <kbd className="rounded border border-exam-border px-1 font-mono text-xs">N</kbd> next question ·{" "}
+                    <kbd className="rounded border border-exam-border px-1 font-mono text-xs">Alt</kbd> +{" "}
+                    <kbd className="rounded border border-exam-border px-1 font-mono text-xs">P</kbd> previous
+                  </p>
+                </>
+              )}
             </div>
           )}
         </div>
         {started && (
+          // Outlined, not filled: the most final action should not be the loudest thing on the screen.
           <button
             type="button"
             onClick={onFinish}
             disabled={finishing}
-            className="rounded-lg bg-exam-accent px-3 py-2 text-sm font-semibold whitespace-nowrap text-exam-accent-fg transition hover:opacity-90 disabled:opacity-50 sm:px-4"
+            className="inline-flex min-h-10 items-center rounded-lg border-2 border-exam-accent px-3 text-sm font-semibold whitespace-nowrap text-exam-accent transition hover:bg-exam-muted disabled:opacity-50 sm:px-4"
           >
             {sectionNumber === totalSections ? "Submit test" : "Finish section"}
           </button>
@@ -648,62 +885,63 @@ function Header({
   );
 }
 
+/** Saving state next to the clock, at every screen width (an icon alone on phones). */
+function SaveState({ state }: { state: "idle" | "saving" | "saved" | "error" }) {
+  if (state === "idle") return <span aria-live="polite" className="sr-only" />;
+  const text = state === "saving" ? "Saving…" : state === "saved" ? "Saved" : "Not saved";
+  return (
+    <span
+      aria-live="polite"
+      className={`inline-flex items-center gap-1 text-xs font-medium ${state === "error" ? "text-exam-danger" : "text-exam-subtle"}`}
+    >
+      {state === "saved" && <Icon name="check" className="size-4" />}
+      {state === "error" && <Icon name="cloudOff" className="size-4" />}
+      {state === "saving" && <Icon name="clock" className="size-4" />}
+      <span className="sr-only md:not-sr-only">{text}</span>
+    </span>
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* Instructions screen                                                  */
 /* ------------------------------------------------------------------ */
 
-function IntroScreen({
-  attemptId,
-  section,
-  durationMinutes,
-  format,
-  help,
-  listening,
-  questions,
-  reading,
-  writing,
-  speaking,
-}: ExamProps) {
-  const [pending, startTransition] = useTransition();
-  const qParts = listening?.parts ?? questions?.parts;
-  const questionCount = qParts
-    ? qParts.reduce((s, p) => s + p.groups.reduce((a, g) => a + g.questions.length, 0), 0)
-    : reading
-      ? reading.passages.reduce((s, p) => s + p.groups.reduce((a, g) => a + g.questions.length, 0), 0)
-      : speaking
-        ? speaking.parts.reduce((s, p) => s + p.questions.length, 0)
-        : (writing?.tasks.length ?? 0);
-
-  const instructions: Record<typeof section, string[]> = {
+/** Instructions to candidates for a section; shown before Start and again under Help. */
+function instructionsFor({ section, listening, writing }: ExamProps): string[] {
+  const review = "Use the flag next to a question (Review) to mark it and come back to it later.";
+  const all: Record<typeof section, string[]> = {
     listening: listening?.classroomMode
       ? [
           "The recording is played through the classroom speakers. You do not need headphones.",
           "Press Start when your teacher tells you to. Your teacher will then start the recording.",
           "You will hear the recording ONCE only. Listen carefully and choose or type your answers.",
           "You can change your answers at any time until the time runs out.",
+          review,
         ]
       : [
           "Put on your headphones and check the volume now.",
           "You will hear each recording ONCE only. The audio starts as soon as you press Start.",
           "Answer all the questions. You can change your answers at any time during the test.",
           "You can move between parts while the audio is playing.",
+          review,
         ],
     reading: [
       "Answer all the questions.",
       "You can change your answers at any time during the test.",
-      "Select text in a passage to highlight it. Click a highlight to remove it.",
-      "Use ☆ Review to mark questions you want to check again.",
+      "Select text in a passage to highlight it. Tap or click a highlight to remove it.",
+      review,
     ],
     grammar: [
       "Answer all the questions. Choose the correct option or type your answer in the box.",
       "Where you are asked to write a sentence, type the whole sentence.",
       "You can change your answers at any time until the time runs out.",
-      "Use ☆ Review to mark questions you want to check again.",
+      review,
     ],
     vocabulary: [
       "Answer all the questions. Choose the correct option or type your answer in the box.",
       "Check your spelling: answers are marked automatically.",
       "You can change your answers at any time until the time runs out.",
+      review,
     ],
     writing: [
       writing && writing.tasks.length > 1 ? "Answer both parts." : "Answer the task.",
@@ -720,48 +958,76 @@ function IntroScreen({
       "Your teacher will listen to your recordings and give your Speaking score.",
     ],
   };
+  return all[section];
+}
+
+function IntroScreen(props: ExamProps) {
+  const { attemptId, section, durationMinutes, format, help, listening, questions, reading, writing, speaking } = props;
+  const [pending, startTransition] = useTransition();
+  const qParts = listening?.parts ?? questions?.parts;
+  const questionCount = qParts
+    ? qParts.reduce((s, p) => s + p.groups.reduce((a, g) => a + g.questions.length, 0), 0)
+    : reading
+      ? reading.passages.reduce((s, p) => s + p.groups.reduce((a, g) => a + g.questions.length, 0), 0)
+      : speaking
+        ? speaking.parts.reduce((s, p) => s + p.questions.length, 0)
+        : (writing?.tasks.length ?? 0);
 
   return (
-    <main className="exam-scroll grid flex-1 place-items-center overflow-y-auto p-6">
-      <div className="w-full max-w-2xl rounded-2xl border border-exam-border bg-exam-panel p-8 shadow-sm">
-        <p className="text-sm font-semibold tracking-wide text-exam-subtle uppercase">
-          {format === "general" ? "General English" : "IELTS Academic"}
-        </p>
-        <h1 className="mt-1 text-3xl font-bold">{SECTION_NAME[section]}</h1>
-        <div className="mt-4 flex gap-6 text-sm">
-          <span>
-            <strong className="text-lg">{durationMinutes}</strong> minutes
-          </span>
-          <span>
-            <strong className="text-lg">{questionCount}</strong> {section === "writing" ? "tasks" : "questions"}
-          </span>
-        </div>
-        <h2 className="mt-6 text-sm font-bold tracking-wide uppercase">Instructions to candidates</h2>
-        <ul className="mt-2 list-disc space-y-1.5 pl-5 leading-relaxed">
-          {instructions[section].map((t) => (
-            <li key={t}>{t}</li>
-          ))}
-        </ul>
-        {help && (
-          <div className="mt-5 rounded-lg border border-exam-border px-4 py-3 text-sm leading-relaxed">
-            <p className="font-semibold">{help.title}</p>
-            <p className="mt-1">{help.text}</p>
-            <p className="mt-1">{help.timer}</p>
-          </div>
+    <main className="exam-scroll grid flex-1 place-items-center overflow-y-auto p-4 sm:p-6">
+      <div className="w-full max-w-2xl">
+        {/* Until the timer starts the student can still step back to the test list. */}
+        {props.sectionNumber === 1 && (
+          <Link
+            href="/student"
+            className="mb-3 inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-exam-subtle hover:bg-exam-muted hover:text-exam-fg"
+          >
+            <Icon name="arrowLeft" className="size-4" />
+            My tests
+          </Link>
         )}
-        {section === "speaking" && <MicCheck />}
-        <p className="mt-6 rounded-lg bg-exam-muted px-4 py-3 text-sm">
-          The timer starts when you press <strong>Start</strong>. When time runs out, your answers are submitted
-          automatically. Stay on this page until you finish: leaving it (another tab or program) is recorded.
-        </p>
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() => startTransition(() => beginSection(attemptId, section))}
-          className="mt-6 w-full rounded-xl bg-exam-accent py-3.5 text-lg font-semibold text-exam-accent-fg transition hover:opacity-90 disabled:opacity-60"
-        >
-          {pending ? "Starting…" : `Start ${SECTION_NAME[section]}`}
-        </button>
+        <div className="rounded-2xl border border-exam-border bg-exam-panel p-6 shadow-sm sm:p-8">
+          <h1 className="text-3xl font-bold">{SECTION_NAME[section]}</h1>
+          <p className="mt-2 text-sm text-exam-subtle">
+            {format === "general" ? "General English" : "IELTS Academic"} · Section {props.sectionNumber} of{" "}
+            {props.totalSections}
+          </p>
+          <div className="mt-4 flex gap-6 text-sm">
+            <span>
+              <strong className="text-lg">{durationMinutes}</strong> {durationMinutes === 1 ? "minute" : "minutes"}
+            </span>
+            <span>
+              <strong className="text-lg">{questionCount}</strong>{" "}
+              {section === "writing" ? (questionCount === 1 ? "task" : "tasks") : questionCount === 1 ? "question" : "questions"}
+            </span>
+          </div>
+          <h2 className="mt-6 font-bold">Instructions to candidates</h2>
+          <ul className="mt-2 list-disc space-y-1.5 pl-5 leading-relaxed">
+            {instructionsFor(props).map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+          {help && (
+            <div className="mt-5 rounded-lg border border-exam-border px-4 py-3 text-sm leading-relaxed">
+              <p className="font-semibold">{help.title}</p>
+              <p className="mt-1">{help.text}</p>
+              <p className="mt-1">{help.timer}</p>
+            </div>
+          )}
+          {section === "speaking" && <MicCheck />}
+          <p className="mt-6 rounded-lg bg-exam-muted px-4 py-3 text-sm">
+            The timer starts when you press <strong>Start</strong>. When time runs out, your answers are submitted
+            automatically. Stay on this page until you finish: leaving it (another tab or program) is recorded.
+          </p>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => startTransition(() => beginSection(attemptId, section))}
+            className="mt-6 w-full rounded-xl bg-exam-accent py-3.5 text-lg font-semibold text-exam-accent-fg transition hover:opacity-90 disabled:opacity-60"
+          >
+            {pending ? "Starting…" : `Start ${SECTION_NAME[section]}`}
+          </button>
+        </div>
       </div>
     </main>
   );
@@ -771,7 +1037,23 @@ function IntroScreen({
 /* Layout pieces                                                        */
 /* ------------------------------------------------------------------ */
 
-function SplitPane({ left, right, hidden }: { left: React.ReactNode; right: React.ReactNode; hidden: boolean }) {
+function SplitPane({
+  left,
+  right,
+  hidden,
+  labels,
+  pane,
+  onPane,
+}: {
+  left: React.ReactNode;
+  right: React.ReactNode;
+  hidden: boolean;
+  /** Tab names on phones, e.g. ["Passage", "Questions"]. */
+  labels: [string, string];
+  pane: "left" | "right";
+  onPane: (p: "left" | "right") => void;
+}) {
+  const wide = useWide();
   const [ratio, setRatio] = useState(0.5);
   const box = useRef<HTMLDivElement>(null);
 
@@ -789,6 +1071,48 @@ function SplitPane({ left, right, hidden }: { left: React.ReactNode; right: Reac
     window.addEventListener("pointerup", up);
   }
 
+  function onSeparatorKey(e: React.KeyboardEvent) {
+    const step = e.shiftKey ? 0.1 : 0.05;
+    if (e.key === "ArrowLeft") setRatio((r) => Math.max(0.25, r - step));
+    else if (e.key === "ArrowRight") setRatio((r) => Math.min(0.75, r + step));
+    else if (e.key === "Home") setRatio(0.25);
+    else if (e.key === "End") setRatio(0.75);
+    else return;
+    e.preventDefault();
+  }
+
+  // Phones: one pane at a time, switched with two tabs (both stay mounted, so highlights and drafts survive).
+  if (!wide) {
+    return (
+      <div hidden={hidden} className="h-full">
+        <div className="flex h-full flex-col">
+          <div role="tablist" className="flex shrink-0 gap-1 border-b border-exam-border bg-exam-panel px-3 pt-2">
+            {(["left", "right"] as const).map((p, i) => (
+              <button
+                key={p}
+                type="button"
+                role="tab"
+                aria-selected={pane === p}
+                onClick={() => onPane(p)}
+                className={`min-h-11 flex-1 border-b-2 px-3 text-sm font-semibold ${
+                  pane === p ? "border-exam-accent text-exam-fg" : "border-transparent text-exam-subtle"
+                }`}
+              >
+                {labels[i]}
+              </button>
+            ))}
+          </div>
+          <div hidden={pane !== "left"} className="min-h-0 flex-1 bg-exam-panel">
+            {left}
+          </div>
+          <div hidden={pane !== "right"} className="exam-scroll min-h-0 flex-1 overflow-y-auto">
+            {right}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div ref={box} hidden={hidden} className="h-full">
       <div className="flex h-full">
@@ -797,14 +1121,19 @@ function SplitPane({ left, right, hidden }: { left: React.ReactNode; right: Reac
         </div>
         <div
           role="separator"
+          tabIndex={0}
           aria-orientation="vertical"
-          aria-label="Resize panels"
+          aria-label={`Resize panels: ${labels[0]} and ${labels[1]}`}
+          aria-valuemin={25}
+          aria-valuemax={75}
+          aria-valuenow={Math.round(ratio * 100)}
           onPointerDown={startDrag}
-          className="group relative w-2 shrink-0 cursor-col-resize bg-exam-muted"
+          onKeyDown={onSeparatorKey}
+          className="group relative w-2 shrink-0 cursor-col-resize bg-exam-muted focus-visible:outline-2 focus-visible:outline-exam-accent"
         >
           <span className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-exam-border group-hover:w-1 group-hover:bg-exam-accent" />
-          <span className="absolute top-1/2 left-1/2 grid h-10 w-4 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-exam-border bg-exam-panel text-[10px] text-exam-subtle">
-            ⋮
+          <span className="absolute top-1/2 left-1/2 grid h-10 w-4 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-exam-border bg-exam-panel text-exam-subtle">
+            <Icon name="grip" className="size-3.5" />
           </span>
         </div>
         <div className="exam-scroll min-w-0 flex-1 overflow-y-auto">{right}</div>
@@ -831,7 +1160,7 @@ function WritingBox({
   const words = countWords(value);
   const outside = words < minWords || (maxWords != null && words > maxWords);
   return (
-    <div id={`task-${n}`} className="flex h-full flex-col p-5">
+    <div id={`task-${n}`} className="flex h-full flex-col p-3 sm:p-5">
       <textarea
         data-q={n}
         value={value}
@@ -842,13 +1171,13 @@ function WritingBox({
         autoCapitalize="off"
         aria-label={`Answer for writing part ${n}`}
         placeholder="Type your answer here…"
-        className="min-h-0 flex-1 resize-none rounded-xl border border-exam-border bg-exam-panel p-5 text-[16px] leading-relaxed focus:outline-2 focus:outline-exam-accent"
+        className="min-h-0 flex-1 resize-none rounded-xl border border-exam-border bg-exam-panel p-4 text-base leading-relaxed focus:outline-2 focus:outline-exam-accent sm:p-5"
       />
       <div className="mt-2 flex justify-between text-sm">
         <span className="text-exam-subtle">
           {maxWords ? `${minWords}–${maxWords} words` : `Minimum ${minWords} words`}
         </span>
-        <span className={`font-semibold tabular-nums ${outside ? "text-amber-600" : "text-emerald-600"}`}>
+        <span className={`font-semibold tabular-nums ${outside ? "text-exam-warn" : "text-exam-ok"}`}>
           Word count: {words}
         </span>
       </div>
@@ -893,7 +1222,7 @@ function BottomNav({
                 active ? "bg-exam-muted" : "hover:bg-exam-muted/60"
               }`}
             >
-              <button type="button" onClick={() => onPart(i)} className="text-sm font-bold whitespace-nowrap">
+              <button type="button" onClick={() => onPart(i)} className="-my-1.5 min-h-11 px-1 text-sm font-bold whitespace-nowrap">
                 {part.label}
               </button>
               {active && !isWriting ? (
@@ -917,7 +1246,7 @@ function BottomNav({
                       >
                         {n}
                         {flagged.has(n) && (
-                          <span className="absolute -top-1 -right-1 size-2.5 rounded-full border border-exam-panel bg-amber-400" />
+                          <span className="absolute -top-1 -right-1 size-2.5 rounded-full border border-exam-panel bg-exam-flag" />
                         )}
                       </button>
                     );
@@ -938,17 +1267,19 @@ function BottomNav({
             type="button"
             onClick={() => onStep(-1)}
             aria-label="Previous question"
-            className="grid size-10 place-items-center rounded-lg border border-exam-border text-lg hover:bg-exam-muted"
+            title="Previous question (Alt+P)"
+            className="grid size-11 place-items-center rounded-lg border border-exam-border hover:bg-exam-muted"
           >
-            ←
+            <Icon name="arrowLeft" />
           </button>
           <button
             type="button"
             onClick={() => onStep(1)}
             aria-label="Next question"
-            className="grid size-10 place-items-center rounded-lg bg-exam-accent text-lg text-exam-accent-fg hover:opacity-90"
+            title="Next question (Alt+N)"
+            className="grid size-11 place-items-center rounded-lg bg-exam-accent text-exam-accent-fg hover:opacity-90"
           >
-            →
+            <Icon name="arrowRight" />
           </button>
         </div>
       )}
@@ -960,53 +1291,128 @@ function ConfirmFinish({
   sectionName,
   unanswered,
   flagged,
+  unansweredNumbers,
   isLast,
+  remaining,
   writingWords,
   onCancel,
   onConfirm,
+  onGoTo,
 }: {
   sectionName: string;
   unanswered: number;
   flagged: number;
+  unansweredNumbers: number[];
   isLast: boolean;
+  remaining: number;
   writingWords: { n: number; words: number; min: number }[];
   onCancel: () => void;
   onConfirm: () => void;
+  onGoTo: (n: number) => void;
 }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  // The clock re-renders this dialog twice a second; keep the latest handler without re-running the effect.
+  const cancelHandler = useRef(onCancel);
+  useEffect(() => {
+    cancelHandler.current = onCancel;
+  });
+
+  // The safe choice gets focus (Enter must never finish a section by accident); Esc closes; Tab stays inside.
+  useEffect(() => {
+    const returnTo = document.activeElement as HTMLElement | null;
+    cancelRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        cancelHandler.current();
+      }
+      if (e.key === "Tab") {
+        const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+        );
+        if (!focusable?.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      returnTo?.focus?.({ preventScroll: true });
+    };
+  }, []);
+
+  const timeLeft = formatClock(remaining);
+  const minutes = Math.ceil(remaining / 60000);
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="finish-title"
       className="animate-fade-in fixed inset-0 z-40 grid place-items-center bg-black/50 p-4 backdrop-blur-sm"
+      onClick={(e) => e.target === e.currentTarget && onCancel()}
     >
-      <div className="animate-pop-in w-full max-w-md rounded-2xl border border-exam-border bg-exam-panel p-6 shadow-2xl">
+      <div ref={dialogRef} className="animate-pop-in w-full max-w-md rounded-2xl border border-exam-border bg-exam-panel p-6 shadow-2xl">
         <h2 id="finish-title" className="text-xl font-bold">
           {isLast ? "Submit your test?" : `Finish the ${sectionName} section?`}
         </h2>
+        {remaining > 0 && (
+          <p className="mt-2 rounded-lg bg-exam-muted px-3 py-2 text-sm font-medium">
+            You still have <span className="font-mono font-bold">{timeLeft}</span> ({minutes} minute{minutes !== 1 ? "s" : ""}) remaining.
+          </p>
+        )}
         <ul className="mt-3 space-y-1 text-sm">
-          {unanswered > 0 && <li className="text-amber-600">• {unanswered} question(s) not answered</li>}
-          {flagged > 0 && <li>• {flagged} question(s) marked for review</li>}
+          {unanswered > 0 && (
+            <li className="text-exam-warn">
+              • {unanswered} question{unanswered !== 1 ? "s" : ""} not answered
+              {unansweredNumbers.length <= 10 && (
+                <span className="ml-1">
+                  ({unansweredNumbers.map((n, i) => (
+                    <span key={n}>
+                      {i > 0 && ", "}
+                      <button
+                        type="button"
+                        onClick={() => { onCancel(); onGoTo(n); }}
+                        className="font-semibold text-exam-accent underline underline-offset-2"
+                      >
+                        Q{n}
+                      </button>
+                    </span>
+                  ))})
+                </span>
+              )}
+            </li>
+          )}
+          {flagged > 0 && <li>• {flagged} question{flagged !== 1 ? "s" : ""} marked for review</li>}
           {writingWords.map((w) => (
-            <li key={w.n} className={w.words < w.min ? "text-amber-600" : ""}>
-              • Part {w.n}: {w.words} words {w.words < w.min ? `(minimum ${w.min})` : ""}
+            <li key={w.n} className={w.words < w.min ? "text-exam-warn" : ""}>
+              • Part {w.n}: {w.words} word{w.words !== 1 ? "s" : ""} {w.words < w.min ? `(minimum ${w.min})` : ""}
             </li>
           ))}
         </ul>
         <p className="mt-3 text-sm text-exam-subtle">You will not be able to return to this section.</p>
         <div className="mt-6 flex justify-end gap-2">
           <button
+            ref={cancelRef}
             type="button"
             onClick={onCancel}
-            className="rounded-lg border border-exam-border px-4 py-2 font-medium hover:bg-exam-muted"
+            className="rounded-lg border border-exam-border px-4 py-2 font-medium hover:bg-exam-muted focus:outline-2 focus:outline-exam-accent"
           >
             Go back
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            autoFocus
-            className="rounded-lg bg-exam-accent px-4 py-2 font-semibold text-exam-accent-fg hover:opacity-90"
+            className="rounded-lg bg-exam-accent px-4 py-2 font-semibold text-exam-accent-fg hover:opacity-90 focus:outline-2 focus:outline-offset-2 focus:outline-exam-accent"
           >
             {isLast ? "Submit test" : "Finish section"}
           </button>

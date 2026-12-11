@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Icon } from "@/components/icons";
 
 type Support = "unknown" | "ok" | "insecure" | "unsupported";
 type Check = "idle" | "asking" | "listening" | "ok" | "silent" | "blocked";
@@ -83,7 +84,10 @@ export function MicCheck() {
   if (support !== "ok") {
     return (
       <div role="alert" className="mt-6 rounded-lg border-2 border-exam-fg px-4 py-3">
-        <p className="font-bold">⚠ The microphone cannot be used on this page.</p>
+        <p className="flex items-center gap-2 font-bold">
+          <Icon name="alert" />
+          The microphone cannot be used on this page.
+        </p>
         <p className="mt-1 text-sm">
           {support === "insecure"
             ? "Tell your teacher before you press Start: your answers cannot be recorded."
@@ -104,7 +108,7 @@ export function MicCheck() {
     idle: "Check your microphone before you start. It takes 4 seconds and does not use your exam time.",
     asking: "Allow the microphone when the browser asks…",
     listening: "Say a few words now: “My name is … and I am ready.”",
-    ok: "✓ Your microphone works.",
+    ok: "Your microphone works.",
     silent: "We could not hear you. Move the microphone closer, check that it is not muted, and try again.",
     blocked: "Microphone access was blocked. Click the icon in the address bar, allow the microphone, and try again.",
   };

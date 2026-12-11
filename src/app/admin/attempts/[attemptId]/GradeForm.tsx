@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/ConfirmDialog";
 import { startTransition, useActionState, useState, useTransition } from "react";
 import { cx, ui } from "@/components/ui";
 import type { AttemptFeedback, CriteriaScores } from "@/db/schema";
@@ -23,9 +24,12 @@ export function GradeForm({
   feedback,
   speakingBand,
   rubric,
+  waiting,
   t,
 }: {
   attemptId: number;
+  /** Other submissions waiting for grading (for "Save and grade next"). */
+  waiting: number;
   writingTasks: number;
   /** The test has a Speaking section recorded on the computer. */
   hasSpeaking: boolean;
@@ -35,10 +39,11 @@ export function GradeForm({
   rubric?: { name: string; max: number }[];
   t: Texts;
 }) {
-  if (rubric) return <PointsGradeForm attemptId={attemptId} rubric={rubric} feedback={feedback} t={t} />;
+  if (rubric) return <PointsGradeForm attemptId={attemptId} rubric={rubric} feedback={feedback} waiting={waiting} t={t} />;
   return (
     <BandGradeForm
       attemptId={attemptId}
+      waiting={waiting}
       writingTasks={writingTasks}
       hasSpeaking={hasSpeaking}
       feedback={feedback}
@@ -53,9 +58,11 @@ function PointsGradeForm({
   attemptId,
   rubric,
   feedback,
+  waiting,
   t,
 }: {
   attemptId: number;
+  waiting: number;
   rubric: { name: string; max: number }[];
   feedback: AttemptFeedback;
   t: Texts;
@@ -71,7 +78,8 @@ function PointsGradeForm({
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        const data = new FormData(e.currentTarget);
+        // The clicked button travels with the form ("next" = save and open the next submission).
+        const data = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
         startTransition(() => action(data));
       }}
       className={cx(ui.card, "sticky top-24 space-y-5 p-5")}
@@ -98,7 +106,7 @@ function PointsGradeForm({
                   </option>
                 ))}
               </select>
-              <span className="w-8 text-slate-400">/ {c.max}</span>
+              <span className="w-8 text-slate-500">/ {c.max}</span>
             </span>
           </label>
         ))}
@@ -130,15 +138,14 @@ function PointsGradeForm({
         </p>
       )}
       {state.ok && <p className="text-sm text-emerald-700">{t.marksSaved}</p>}
-      <button type="submit" disabled={pending} className={cx(ui.btn, ui.btnPrimary, "w-full")}>
-        {pending ? t.saving : t.saveMarks}
-      </button>
+      <SaveButtons pending={pending} waiting={waiting} save={t.saveMarks} t={t} />
     </form>
   );
 }
 
 function BandGradeForm({
   attemptId,
+  waiting,
   writingTasks,
   hasSpeaking,
   feedback,
@@ -146,6 +153,7 @@ function BandGradeForm({
   t,
 }: {
   attemptId: number;
+  waiting: number;
   writingTasks: number;
   hasSpeaking: boolean;
   feedback: AttemptFeedback;
@@ -172,7 +180,8 @@ function BandGradeForm({
         // Dispatch manually: a plain form action makes React reset the form afterwards,
         // which visually clears controlled <select> fields.
         e.preventDefault();
-        const data = new FormData(e.currentTarget);
+        // The clicked button travels with the form ("next" = save and open the next submission).
+        const data = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
         startTransition(() => action(data));
       }}
       className={cx(ui.card, "sticky top-24 space-y-6 p-5")}
@@ -237,7 +246,7 @@ function BandGradeForm({
       {hasSpeaking && (
         <div className={cx(writingTasks > 0 && "border-t border-slate-100 pt-5")}>
           <label htmlFor="speaking" className={ui.label}>
-            {t.speakingBand} <span className="font-normal text-slate-400">{t.fromRecordings}</span>
+            {t.speakingBand} <span className="font-normal text-slate-500">{t.fromRecordings}</span>
           </label>
           <select
             id="speaking"
@@ -271,10 +280,30 @@ function BandGradeForm({
         </p>
       )}
       {state.ok && <p className="text-sm text-emerald-700">{t.gradesSaved}</p>}
-      <button type="submit" disabled={pending} className={cx(ui.btn, ui.btnPrimary, "w-full")}>
-        {pending ? t.saving : t.saveGrades}
-      </button>
+      <SaveButtons pending={pending} waiting={waiting} save={t.saveGrades} t={t} />
     </form>
+  );
+}
+
+/** Save, or save and go straight to the next submission waiting for grading (the usual case). */
+function SaveButtons({ pending, waiting, save, t }: { pending: boolean; waiting: number; save: string; t: Texts }) {
+  if (waiting === 0) {
+    return (
+      <button type="submit" disabled={pending} className={cx(ui.btn, ui.btnPrimary, "w-full")}>
+        {pending ? t.saving : save}
+      </button>
+    );
+  }
+  return (
+    <div className="space-y-2">
+      <button type="submit" name="next" value="1" disabled={pending} className={cx(ui.btn, ui.btnPrimary, "w-full flex-col gap-0 py-2.5")}>
+        <span>{pending ? t.saving : t.saveNext}</span>
+        {!pending && <span className="text-xs font-normal text-indigo-100">{fmt(t.moreWaiting, { n: waiting })}</span>}
+      </button>
+      <button type="submit" disabled={pending} className={cx(ui.btn, ui.btnSecondary, "w-full")}>
+        {save}
+      </button>
+    </div>
   );
 }
 
@@ -298,24 +327,30 @@ export function DeleteAttemptButton({
   attemptId,
   label,
   confirmText,
+  cancelLabel,
 }: {
   attemptId: number;
   label: string;
   confirmText: string;
+  cancelLabel: string;
 }) {
   const [pending, start] = useTransition();
+  const [confirmUI, ask] = useConfirm();
   return (
-    <button
-      type="button"
-      disabled={pending}
-      onClick={() => {
-        if (confirm(confirmText)) {
-          start(() => deleteAttempt(attemptId));
-        }
-      }}
-      className={cx(ui.btn, ui.btnDanger, "px-3 py-1.5 text-xs")}
-    >
-      {label}
-    </button>
+    <>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={async () => {
+          if (await ask({ message: confirmText, confirmLabel: label, cancelLabel, danger: true })) {
+            start(() => deleteAttempt(attemptId));
+          }
+        }}
+        className={cx(ui.btn, ui.btnDanger, "px-3 py-1.5 text-xs")}
+      >
+        {label}
+      </button>
+      {confirmUI}
+    </>
   );
 }

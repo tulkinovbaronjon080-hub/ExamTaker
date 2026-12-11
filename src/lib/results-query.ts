@@ -6,7 +6,8 @@ import type { ResultFilters } from "./result-table";
 
 /** Submissions matching the filters, newest first, with their test and student. */
 export async function findResults(f: ResultFilters, limit?: number) {
-  const where: SQL[] = [];
+  // Students only: staff trying a test out (a preview) never shows in results or exports.
+  const where: SQL[] = [eq(users.role, "student")];
   if (f.status) where.push(eq(attempts.status, f.status));
   if (f.testId) where.push(eq(attempts.testId, f.testId));
   if (f.group) where.push(eq(users.groupName, f.group));
@@ -26,7 +27,7 @@ export async function findResults(f: ResultFilters, limit?: number) {
     .from(attempts)
     .innerJoin(tests, eq(attempts.testId, tests.id))
     .innerJoin(users, eq(attempts.userId, users.id))
-    .where(where.length ? and(...where) : undefined)
+    .where(and(...where))
     .orderBy(desc(attempts.startedAt));
   return limit ? query.limit(limit) : query;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useAsk } from "@/components/ConfirmDialog";
 import { createContext, useContext, useState } from "react";
 import { cx, ui } from "@/components/ui";
 import type { Messages } from "@/i18n";
@@ -198,7 +199,7 @@ export function ContentEditor({
                   aria-selected={k === active}
                   onClick={() => setChosen(k)}
                   className={cx(
-                    "rounded-t-lg border-b-2 px-4 py-2 text-sm font-medium transition",
+                    "border-b-2 px-4 py-2 text-sm font-medium transition",
                     k === active
                       ? "border-indigo-600 text-indigo-700"
                       : "border-transparent text-slate-500 hover:text-slate-900",
@@ -300,13 +301,16 @@ function AddButton({ onClick, children }: { onClick: () => void; children: React
 /** Edit an array: add, remove (with a confirmation when it has questions), replace. */
 function useList(path: Path) {
   const { raw, edit, t } = useEditor();
+  const ask = useAsk();
   const items = list(getIn(raw, path));
   return {
     items,
     add: (item: Json) => edit(path, [...items, item]),
     remove: (i: number, what: string) => {
-      if (numbersIn(items[i]).length && !confirm(fmt(t.removeConfirm, { what }))) return;
-      edit(path, items.filter((_, j) => j !== i));
+      if (!numbersIn(items[i]).length) return edit(path, items.filter((_, j) => j !== i));
+      void ask({ message: fmt(t.removeConfirm, { what }), confirmLabel: t.remove, danger: true }).then(
+        (ok) => ok && edit(path, items.filter((_, j) => j !== i)),
+      );
     },
   };
 }
@@ -415,6 +419,7 @@ function CommitInput({
 
 function GroupsEditor({ path, section }: { path: Path; section: SectionKey }) {
   const { raw, edit, t } = useEditor();
+  const ask = useAsk();
   const groups = list(getIn(raw, path));
   const [newType, setNewType] = useState<GroupType>("mcq");
   const next = () => Math.max(0, ...numbersIn(raw[section])) + 1;
@@ -429,7 +434,9 @@ function GroupsEditor({ path, section }: { path: Path; section: SectionKey }) {
           onRemove={
             groups.length > 1
               ? () => {
-                  if (confirm(fmt(t.removeConfirm, { what: t.groupWord }))) edit(path, groups.filter((_, j) => j !== gi));
+                  void ask({ message: fmt(t.removeConfirm, { what: t.groupWord }), confirmLabel: t.remove, danger: true }).then(
+                    (ok) => ok && edit(path, groups.filter((_, j) => j !== gi)),
+                  );
                 }
               : undefined
           }
@@ -552,7 +559,7 @@ function MatchingOptions({ path }: { path: Path }) {
                 type="button"
                 onClick={() => edit([...path, "options"], options.filter((_, j) => j !== oi))}
                 aria-label={t.remove}
-                className="px-2 text-slate-400 hover:text-red-600"
+                className="px-2 text-slate-500 hover:text-red-600"
               >
                 ×
               </button>
@@ -608,7 +615,7 @@ function QuestionEditor({ path, type, keys, onRemove }: { path: Path; type: Grou
           className={cx(INPUT, "min-w-0 flex-1")}
         />
         {onRemove && (
-          <button type="button" onClick={onRemove} aria-label={t.remove} title={t.remove} className="px-2 py-2 text-slate-400 hover:text-red-600">
+          <button type="button" onClick={onRemove} aria-label={t.remove} title={t.remove} className="px-2 py-2 text-slate-500 hover:text-red-600">
             ×
           </button>
         )}
@@ -637,7 +644,7 @@ function QuestionEditor({ path, type, keys, onRemove }: { path: Path; type: Grou
                   className={cx(INPUT, "min-w-0 flex-1 py-1.5 text-sm")}
                 />
                 {options.length > 2 && (
-                  <button type="button" onClick={() => removeOption(oi)} aria-label={t.remove} className="px-2 text-slate-400 hover:text-red-600">
+                  <button type="button" onClick={() => removeOption(oi)} aria-label={t.remove} className="px-2 text-slate-500 hover:text-red-600">
                     ×
                   </button>
                 )}
@@ -652,7 +659,7 @@ function QuestionEditor({ path, type, keys, onRemove }: { path: Path; type: Grou
                 {t.addOption}
               </button>
             )}
-            <p className="text-xs text-slate-400">{t.mcqHint}</p>
+            <p className="text-xs text-slate-500">{t.mcqHint}</p>
           </div>
         )}
 
@@ -698,8 +705,9 @@ function QuestionEditor({ path, type, keys, onRemove }: { path: Path; type: Grou
 /** Number every question of the section 1, 2, 3… in the order shown. */
 function Renumber({ section }: { section: SectionKey }) {
   const { raw, edit, t } = useEditor();
-  function run() {
-    if (!confirm(t.renumberConfirm)) return;
+  const ask = useAsk();
+  async function run() {
+    if (!(await ask({ message: t.renumberConfirm, confirmLabel: t.renumber }))) return;
     let n = 0;
     const walk = (v: unknown): unknown => {
       if (Array.isArray(v)) return v.map(walk);
@@ -843,6 +851,7 @@ function PartsEditor({ section }: { section: "grammar" | "vocabulary" }) {
 
 function WritingEditor() {
   const { raw, edit, t, format } = useEditor();
+  const ask = useAsk();
   const tasks = useList(["writing", "tasks"]);
   const rubric = list(obj(raw.writing).rubric ?? DEFAULT_RUBRIC);
   return (
@@ -854,9 +863,9 @@ function WritingEditor() {
           onRemove={
             tasks.items.length > 1
               ? () => {
-                  if (confirm(fmt(t.removeConfirm, { what: fmt(t.task, { n: i + 1 }) }))) {
-                    edit(["writing", "tasks"], tasks.items.filter((_, j) => j !== i));
-                  }
+                  void ask({ message: fmt(t.removeConfirm, { what: fmt(t.task, { n: i + 1 }) }), confirmLabel: t.remove, danger: true }).then(
+                    (ok) => ok && edit(["writing", "tasks"], tasks.items.filter((_, j) => j !== i)),
+                  );
                 }
               : undefined
           }
@@ -912,7 +921,7 @@ function WritingEditor() {
                     type="button"
                     onClick={() => edit(["writing", "rubric"], rubric.filter((_, j) => j !== ci))}
                     aria-label={t.remove}
-                    className="px-2 text-slate-400 hover:text-red-600"
+                    className="px-2 text-slate-500 hover:text-red-600"
                   >
                     ×
                   </button>
@@ -983,7 +992,7 @@ function SpeakingEditor() {
                       type="button"
                       onClick={() => edit(["speaking", "parts", i, "questions"], questions.filter((_, j) => j !== qi))}
                       aria-label={t.remove}
-                      className="px-2 text-slate-400 hover:text-red-600"
+                      className="px-2 text-slate-500 hover:text-red-600"
                     >
                       ×
                     </button>
