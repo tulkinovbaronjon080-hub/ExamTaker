@@ -1,4 +1,5 @@
 import { Icon } from "@/components/icons";
+import { aiGradingPending } from "@/lib/ai-grading";
 import type { Attempt, CriteriaScores, SectionKey } from "@/db/schema";
 import {
   countWords,
@@ -107,7 +108,15 @@ async function PointCards({ attempt, content }: { attempt: Attempt; content: Tes
               <span className="text-sm font-medium text-slate-500"> / {formatPoints(s.max)}</span>
             </p>
             <p className="mt-2 text-xs text-slate-500">
-              {teacher ? (p == null ? t.awaitingTeacher : t.teacherMarked) : t.markedAuto}
+              {!teacher
+                ? t.markedAuto
+                : p != null
+                  ? s.key === "writing" && attempt.feedback.ai?.status === "done"
+                    ? t.aiMarked
+                    : t.teacherMarked
+                  : aiGradingPending(attempt, content)
+                    ? t.aiChecking
+                    : t.awaitingTeacher}
             </p>
           </div>
         );

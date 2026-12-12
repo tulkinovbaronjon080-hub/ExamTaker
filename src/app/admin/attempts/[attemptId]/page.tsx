@@ -8,6 +8,7 @@ import { attempts, users } from "@/db/schema";
 import { fmt } from "@/i18n";
 import { dateFormatter, getMessages } from "@/i18n/server";
 import { loadAttemptWithTest } from "@/lib/attempts";
+import { aiGradingPending } from "@/lib/ai-grading";
 import { requireUser } from "@/lib/auth";
 import { isGeneral, markSection, writingRubric } from "@/lib/scoring";
 import { QUESTION_SECTIONS } from "@/lib/test-schema";
@@ -36,6 +37,7 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
     return m ? [{ section: s, marked: m }] : [];
   });
   const general = isGeneral(test.content);
+  const aiPending = aiGradingPending(attempt, test.content);
 
   return (
     <>
@@ -94,6 +96,17 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
           ))}
         </div>
         <div className="xl:col-start-2 xl:row-span-2 xl:row-start-1">
+          {attempt.status !== "in_progress" && (aiPending || attempt.feedback.ai?.status === "done" || attempt.feedback.ai?.status === "failed") && (
+            <p
+              className={`mb-4 rounded-xl px-4 py-3 text-sm ring-1 ${
+                attempt.feedback.ai?.status === "failed"
+                  ? "bg-amber-50 text-amber-900 ring-amber-200"
+                  : "bg-indigo-50 text-indigo-900 ring-indigo-200"
+              }`}
+            >
+              {aiPending ? t.aiPending : attempt.feedback.ai?.status === "done" ? t.aiGraded : t.aiFailed}
+            </p>
+          )}
           {attempt.status === "in_progress" ? (
             <p className="rounded-xl bg-indigo-50 px-4 py-3 text-sm text-indigo-800 ring-1 ring-indigo-200">
               {t.inProgress}
@@ -104,6 +117,8 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
             </p>
           ) : (
             <GradeForm
+              // Fresh fields when AI marks arrive while the page is open.
+              key={attempt.gradedAt?.getTime() ?? "new"}
               attemptId={attempt.id}
               writingTasks={test.content.writing?.tasks.length ?? 0}
               hasSpeaking={Boolean(test.content.speaking)}

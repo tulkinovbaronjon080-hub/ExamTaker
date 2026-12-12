@@ -187,6 +187,8 @@ export async function gradeAttempt(_prev: GradeState, formData: FormData): Promi
           total: total ?? undefined,
           max,
           writingComment: String(formData.get("writingComment") ?? "").trim() || undefined,
+          // From now on these are the teacher's marks, not the AI's.
+          ai: undefined,
         },
         status: "graded",
         gradedBy: teacher.id,

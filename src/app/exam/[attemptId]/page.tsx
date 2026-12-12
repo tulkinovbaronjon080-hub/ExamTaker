@@ -10,6 +10,9 @@ import { groupsOf, QUESTION_SECTIONS, type QuestionSectionKey, stripAnswers } fr
 
 export const metadata: Metadata = { title: "Exam" };
 
+/** Time for the AI marking that runs after the response is sent (see lib/ai-grading.ts). */
+export const maxDuration = 120;
+
 export default async function ExamPage({ params }: PageProps<"/exam/[attemptId]">) {
   const user = await requireUser();
   const { attemptId } = await params;

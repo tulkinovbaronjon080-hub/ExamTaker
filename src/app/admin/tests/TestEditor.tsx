@@ -105,6 +105,7 @@ export function TestEditor({
   test,
   texts,
   directUpload = false,
+  aiReady = false,
   groupOptions = [],
 }: {
   test?: Initial;
@@ -113,6 +114,8 @@ export function TestEditor({
   groupOptions?: string[];
   /** Running on Vercel: media go straight to Blob storage and imports are limited to 4.5 MB. */
   directUpload?: boolean;
+  /** The server has a key for AI marking. */
+  aiReady?: boolean;
 }) {
   const { editor: t, common } = texts;
   const LABEL = common.sections;
@@ -367,6 +370,12 @@ export function TestEditor({
     }
   }
 
+  /** General English: AI marks the writing after the test is submitted. */
+  function setAiGrading(on: boolean) {
+    if (!raw?.writing || typeof raw.writing !== "object") return;
+    setContent(JSON.stringify({ ...raw, writing: { ...raw.writing, aiGrading: on } }, null, 2));
+  }
+
   function setClassroomMode(on: boolean) {
     try {
       const json = JSON.parse(content) as { listening?: Record<string, unknown> };
@@ -464,6 +473,22 @@ export function TestEditor({
               </span>
             </label>
           )}
+
+          {format === "general" && raw?.writing && typeof raw.writing === "object" ? (
+            <label className="flex items-start gap-2 rounded-lg bg-indigo-50/60 p-3 text-sm text-slate-700 ring-1 ring-indigo-100">
+              <input
+                type="checkbox"
+                checked={Boolean((raw.writing as { aiGrading?: unknown }).aiGrading)}
+                onChange={(e) => setAiGrading(e.target.checked)}
+                className="mt-0.5 size-4 accent-indigo-600"
+              />
+              <span>
+                <span className="font-medium text-slate-900">{t.aiGrading}</span>
+                <span className="block text-xs text-slate-600">{t.aiGradingHelp}</span>
+                {!aiReady && <span className="mt-1 block text-xs font-medium text-amber-800">{t.aiGradingNoKey}</span>}
+              </span>
+            </label>
+          ) : null}
 
           <fieldset>
             <legend className="mb-2 text-sm font-semibold text-slate-900">{t.onComputer}</legend>

@@ -6,7 +6,8 @@ import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { attempts, type SectionKey, SECTIONS, tests, users } from "@/db/schema";
 import { fmt } from "@/i18n";
-import { dateFormatter, getMessages } from "@/i18n/server";
+import { dateFormatter, getLocale, getMessages } from "@/i18n/server";
+import { scheduleAiGrading } from "@/lib/ai-grading";
 import { availability, codeMatches } from "@/lib/exam-rules";
 import {
   advanceSection,
@@ -130,6 +131,9 @@ export async function finishSection(attemptId: number, section: SectionKey, answ
   }
   attempt = await syncExpiredSections(attempt, row.test.content);
 
-  if (attempt.status !== "in_progress") redirect(`/student/results/${attemptId}`);
+  if (attempt.status !== "in_progress") {
+    scheduleAiGrading(attempt, row.test.content, await getLocale());
+    redirect(`/student/results/${attemptId}`);
+  }
   refresh();
 }

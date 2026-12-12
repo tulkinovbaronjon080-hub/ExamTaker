@@ -75,6 +75,11 @@ export const tests = sqliteTable("tests", {
 });
 
 export type CriteriaScores = { ta: number; cc: number; lr: number; gra: number };
+/**
+ * AI marking of General English writing. at: when the run started ("running"), when to try again
+ * ("retry") or when it ended. Removed when a teacher saves their own marks.
+ */
+export type AiMarking = { status: "running" | "retry" | "done" | "failed"; at: number; tries: number };
 export type AttemptFeedback = {
   task1?: CriteriaScores;
   task2?: CriteriaScores;
@@ -88,6 +93,7 @@ export type AttemptFeedback = {
   total?: number;
   /** General English: the most points the test can give. */
   max?: number;
+  ai?: AiMarking;
 };
 
 export const ATTEMPT_STATUSES = ["in_progress", "submitted", "graded"] as const;

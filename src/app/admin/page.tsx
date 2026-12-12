@@ -7,11 +7,15 @@ import { cx, EmptyState, PageHeader, StatusBadge, ui } from "@/components/ui";
 import { fmt } from "@/i18n";
 import { db } from "@/db";
 import { attempts, tests, users } from "@/db/schema";
-import { dateFormatter, getMessages } from "@/i18n/server";
+import { dateFormatter, getLocale, getMessages } from "@/i18n/server";
+import { sweepAiGrading } from "@/lib/ai-grading";
 import { closeExpiredAttempts } from "@/lib/attempts";
 import { requireUser } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Overview" };
+
+/** Time for the AI marking that runs after the response is sent (see lib/ai-grading.ts). */
+export const maxDuration = 120;
 
 /** Now, and two days from now: tests closing in between are listed. */
 function nextTwoDays(): [Date, Date] {
@@ -24,6 +28,7 @@ export default async function AdminOverview() {
   const t = m.overview;
   // So "waiting for grading" includes students whose time ran out after they left.
   await closeExpiredAttempts();
+  await sweepAiGrading(await getLocale());
 
   const [now, soon] = nextTwoDays();
   const [[students], [testCount], [awaiting], [live], closing, recent] = await Promise.all([

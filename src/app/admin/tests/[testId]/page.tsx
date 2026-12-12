@@ -5,6 +5,7 @@ import { BackLink, PageHeader } from "@/components/ui";
 import { db } from "@/db";
 import { tests } from "@/db/schema";
 import { getMessages } from "@/i18n/server";
+import { aiConfigured } from "@/lib/ai-grading";
 import { requireUser } from "@/lib/auth";
 import { usesBlob } from "@/lib/storage";
 import { studentGroups } from "@/lib/groups";
@@ -32,7 +33,7 @@ export default async function EditTestPage({ params }: PageProps<"/admin/tests/[
       />
       <TestEditor
         texts={{ editor: m.editor, common: m.common, answerKey: m.answerKey, builder: m.builder }}
-        directUpload={usesBlob()}
+        directUpload={usesBlob()} aiReady={aiConfigured()}
         groupOptions={groupOptions}
         test={{
           rules: {

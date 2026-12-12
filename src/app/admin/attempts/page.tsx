@@ -2,10 +2,11 @@ import { desc } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ScoreCells } from "@/components/results";
-import { cx, EmptyState, PageHeader, StatusBadge, ui } from "@/components/ui";
+import { Badge, cx, EmptyState, PageHeader, StatusBadge, ui } from "@/components/ui";
 import { db } from "@/db";
 import { type AttemptStatus, tests } from "@/db/schema";
-import { dateFormatter, getMessages } from "@/i18n/server";
+import { dateFormatter, getLocale, getMessages } from "@/i18n/server";
+import { sweepAiGrading } from "@/lib/ai-grading";
 import { requireUser } from "@/lib/auth";
 import { fmt } from "@/i18n/fmt";
 import { dayValue, filtersToQuery, parseResultFilters, singleDay } from "@/lib/result-table";
@@ -17,6 +18,9 @@ import { ResultCell } from "@/components/results";
 
 export const metadata: Metadata = { title: "Submissions" };
 
+/** Time for the AI marking that runs after the response is sent (see lib/ai-grading.ts). */
+export const maxDuration = 120;
+
 const FILTERS: (AttemptStatus | null)[] = [null, "submitted", "graded", "in_progress"];
 const dayLabel = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: TIME_ZONE });
 
@@ -25,6 +29,7 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
   const t = m.submissions;
   // Attempts whose time ran out while the student was away join the list as submitted.
   await closeExpiredAttempts();
+  await sweepAiGrading(await getLocale());
   const filters = parseResultFilters(await searchParams);
   const [rows, testList, groups] = await Promise.all([
     findResults(filters, 200),
@@ -196,7 +201,10 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
                   <span className="block truncate font-medium text-slate-900">{studentName}</span>
                   <span className="mt-0.5 block truncate text-xs text-slate-600">{testTitle}</span>
                   <span className="mt-1.5 flex flex-wrap items-center gap-2">
-                    <StatusBadge status={a.status} labels={m.common.statuses} />
+                    <span className="inline-flex flex-wrap items-center gap-1.5">
+                      <StatusBadge status={a.status} labels={m.common.statuses} />
+                      {a.feedback.ai?.status === "done" && <Badge tone="blue">{t.aiBadge}</Badge>}
+                    </span>
                     {(a.leftCount ?? 0) > 0 && (
                       <span className="text-xs font-medium text-red-700">{fmt(t.leftPage, { n: a.leftCount ?? 0 })}</span>
                     )}
@@ -246,7 +254,10 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
                   <td className={cx(ui.td, "whitespace-nowrap text-slate-500")}>{formatDate(a.submittedAt)}</td>
                   <ScoreCells attempt={a} content={content} />
                   <td className={ui.td}>
-                    <StatusBadge status={a.status} labels={m.common.statuses} />
+                    <span className="inline-flex flex-wrap items-center gap-1.5">
+                      <StatusBadge status={a.status} labels={m.common.statuses} />
+                      {a.feedback.ai?.status === "done" && <Badge tone="blue">{t.aiBadge}</Badge>}
+                    </span>
                   </td>
                   <td className={cx(ui.td, "text-right whitespace-nowrap")}>
                     <Link href={`/admin/attempts/${a.id}`} className="font-medium text-indigo-600 hover:text-indigo-500">

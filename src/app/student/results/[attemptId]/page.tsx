@@ -1,16 +1,21 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { AnswerReview, ScoreCards, SpeakingReview, WritingReview } from "@/components/results";
+import { AutoRefresh } from "@/components/AutoRefresh";
 import { Icon } from "@/components/icons";
 import { BackLink, cx, PageHeader, StatusBadge, ui } from "@/components/ui";
 import { fmt } from "@/i18n";
-import { dateFormatter, getMessages } from "@/i18n/server";
+import { dateFormatter, getLocale, getMessages } from "@/i18n/server";
+import { aiGradingPending, scheduleAiGrading } from "@/lib/ai-grading";
 import { loadAttemptWithTest } from "@/lib/attempts";
 import { requireUser } from "@/lib/auth";
 import { isGeneral, markSection } from "@/lib/scoring";
 import { QUESTION_SECTIONS } from "@/lib/test-schema";
 
 export const metadata: Metadata = { title: "Results" };
+
+/** Time for the AI marking that runs after the response is sent (see lib/ai-grading.ts). */
+export const maxDuration = 120;
 
 /** Submitted in the last half hour: the student has just finished and lands here from the exam. */
 function justSubmitted(at: Date | null): boolean {
@@ -39,6 +44,10 @@ export default async function ResultsPage({ params }: PageProps<"/student/result
     .filter((x) => x.t > 0 && x.c > 0)
     .sort((a, b) => b.c / b.t - a.c / a.t)[0];
   const fresh = justSubmitted(attempt.submittedAt);
+  // General English with AI marking: starts (or retries) it if needed and shows the score when it is ready.
+  scheduleAiGrading(attempt, test.content, await getLocale());
+  const aiPending = aiGradingPending(attempt, test.content);
+  const byAi = fb.ai?.status === "done";
 
   return (
     <>
@@ -66,7 +75,20 @@ export default async function ResultsPage({ params }: PageProps<"/student/result
       )}
       <ScoreCards attempt={attempt} content={test.content} />
 
-      {attempt.status === "submitted" && (test.content.writing || test.content.speaking) && (
+      {aiPending && (
+        <section role="status" className="mt-6 flex gap-4 rounded-2xl bg-indigo-50 p-5 ring-1 ring-indigo-200">
+          <AutoRefresh seconds={10} />
+          <Icon name="clock" className="mt-0.5 size-5 text-indigo-700" />
+          <div className="min-w-0">
+            <h2 className="font-semibold text-indigo-950">{t.aiCheckingTitle}</h2>
+            <p className="mt-1 text-sm leading-relaxed text-indigo-900">{t.aiCheckingText}</p>
+          </div>
+        </section>
+      )}
+
+      {byAi && <p className="mt-6 rounded-xl bg-indigo-50 px-4 py-3 text-sm text-indigo-900 ring-1 ring-indigo-200">{t.aiNote}</p>}
+
+      {!aiPending && attempt.status === "submitted" && (test.content.writing || test.content.speaking) && (
         <p className="mt-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800 ring-1 ring-amber-200">
           {fmt(t.waiting, {
             skills: [test.content.writing && L.writing, test.content.speaking && L.speaking].filter(Boolean).join(", "),
@@ -77,7 +99,7 @@ export default async function ResultsPage({ params }: PageProps<"/student/result
 
       {(fb.writingComment || fb.speakingComment) && (
         <section className={cx(ui.card, "mt-8 p-6")}>
-          <h2 className="font-semibold text-slate-900">{t.teacherFeedback}</h2>
+          <h2 className="font-semibold text-slate-900">{byAi ? t.aiFeedback : t.teacherFeedback}</h2>
           {fb.writingComment && (
             <div className="mt-3">
               <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">{L.writing}</p>

@@ -159,6 +159,8 @@ const writingSection = z.object({
     .max(2),
   /** General English: marking criteria, e.g. Task Achievement /5. The writing score is their sum. */
   rubric: z.array(rubricCriterion).min(1).max(8).optional(),
+  /** General English: AI marks the writing as soon as the test is submitted; the teacher can change the marks. */
+  aiGrading: z.boolean().optional(),
 });
 
 /**

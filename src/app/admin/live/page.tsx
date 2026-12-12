@@ -9,13 +9,17 @@ import { ClassroomPlayer } from "./ClassroomPlayer";
 import { db } from "@/db";
 import { attempts, tests, users } from "@/db/schema";
 import { fmt } from "@/i18n";
-import { getMessages } from "@/i18n/server";
+import { getLocale, getMessages } from "@/i18n/server";
+import { sweepAiGrading } from "@/lib/ai-grading";
 import { availableSections, closeExpiredAttempts, sectionDeadline, serverNow } from "@/lib/attempts";
 import { requireUser } from "@/lib/auth";
 import { studentGroups } from "@/lib/groups";
 import { dayIn, startOfDay } from "@/lib/time";
 
 export const metadata: Metadata = { title: "Live" };
+
+/** Time for the AI marking that runs after the response is sent (see lib/ai-grading.ts). */
+export const maxDuration = 120;
 
 /** No answer saved for this long while a section runs: the student may have lost the connection. */
 const QUIET_MS = 3 * 60_000;
@@ -41,6 +45,7 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
   const t = m.live;
   // Students who left when their time ran out are submitted now, not shown as still taking the test.
   await closeExpiredAttempts();
+  await sweepAiGrading(await getLocale());
   const sp = await searchParams;
   const testId = Number(sp.test) || null;
   const group = typeof sp.group === "string" && sp.group ? sp.group : null;
