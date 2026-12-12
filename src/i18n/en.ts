@@ -623,6 +623,7 @@ export const en = {
     aiMistakes: "Corrections",
     aiScores: "Your scores",
     aiNext: "Practise next",
+    aiTooShort: "Your text has {words} words, but at least {min} are needed. That is why the score is limited: the less is written, the fewer points each criterion can get.",
   },
 
   /** Short help on the exam's instructions screen when the interface is not in English. */

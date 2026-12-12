@@ -12,6 +12,11 @@ export const AI_STALE_MS = 3 * 60_000;
 /** After this many failed tries the writing is left to the teacher. Waiting for a rate limit is not a failure. */
 export const AI_MAX_TRIES = 3;
 
+/** Version of the rules below that change a score. 2: short texts are capped by their length. */
+export const AI_RULES = 2;
+/** From this share of the required words on, length is left to the marker's judgement. */
+const LONG_ENOUGH = 0.8;
+
 /** The teacher switched AI marking on for this test. General English only; a recorded Speaking section needs a person. */
 export function wantsAiGrading(content: TestContent): boolean {
   return isGeneral(content) && Boolean(content.writing?.aiGrading) && !content.speaking;
@@ -28,6 +33,52 @@ export function aiGradingDue(attempt: Pick<Attempt, "status" | "feedback">, cont
 
 export function writingIsEmpty(content: TestContent, answers: Record<string, string>): boolean {
   return (content.writing?.tasks ?? []).every((_, i) => countWords(answers[`W${i + 1}`] ?? "") === 0);
+}
+
+/** How much of the required length was written, 0 to 1 (the average over the tasks; 1 when no minimum is set). */
+export function lengthShare(content: TestContent, answers: Record<string, string>): number {
+  const tasks = content.writing?.tasks ?? [];
+  if (tasks.length === 0) return 1;
+  const shares = tasks.map((t, i) => (t.minWords > 0 ? Math.min(1, countWords(answers[`W${i + 1}`] ?? "") / t.minWords) : 1));
+  return shares.reduce((s, x) => s + x, 0) / shares.length;
+}
+
+/**
+ * One correct sentence is not a finished text, however good its grammar. Models are too kind here and
+ * differ from each other, so the limit is set in code: with 20% of the required words, no criterion can
+ * get more than 20% of its points (to the nearest half point).
+ */
+export function capByLength(scores: number[], content: TestContent, answers: Record<string, string>): number[] {
+  const share = lengthShare(content, answers);
+  if (share >= LONG_ENOUGH) return scores;
+  const rubric = writingRubric(content);
+  return scores.map((s, i) => Math.min(s, Math.round(rubric[i].max * share * 2) / 2));
+}
+
+/** "Your text has 14 words, at least 70 are needed …", or null when the text is long enough. */
+export function lengthNote(content: TestContent, answers: Record<string, string>, text: string): string | null {
+  if (lengthShare(content, answers) >= LONG_ENOUGH) return null;
+  const tasks = content.writing?.tasks ?? [];
+  const words = tasks.reduce((s, _, i) => s + countWords(answers[`W${i + 1}`] ?? ""), 0);
+  const min = tasks.reduce((s, t) => s + t.minWords, 0);
+  return text.replace("{words}", String(words)).replace("{min}", String(min));
+}
+
+/** Bring marks given under older rules up to date without asking the AI again. */
+export function applyRules(
+  scores: number[],
+  comment: string | undefined,
+  content: TestContent,
+  answers: Record<string, string>,
+  tooShort: string,
+): { scores: number[]; comment: string | undefined } {
+  const next = capByLength(scores, content, answers);
+  if (next.every((s, i) => s === scores[i])) return { scores, comment };
+  let text = comment ?? "";
+  for (const [i, c] of writingRubric(content).entries()) {
+    text = text.replace(`• ${c.name} (${scores[i]}/${c.max})`, `• ${c.name} (${next[i]}/${c.max})`);
+  }
+  return { scores: next, comment: [lengthNote(content, answers, tooShort), text].filter(Boolean).join("\n\n") };
 }
 
 /** JSON Schema of the reply: every criterion by position (c0, c1 …), the reason written before the score. */
@@ -84,6 +135,7 @@ export function systemPrompt(locale: FeedbackLocale): string {
 Mark as a fair, consistent teacher would:
 - Give each criterion its own score from 0 to its maximum, in steps of 0.5. Judge the criteria separately: weak grammar does not lower the score for content.
 - The maximum is for work that fully meets the criterion at the level the task expects, not for native-like perfection. Use the whole range.
+- Judge how much the student has shown, not only whether it is correct. One or two correct sentences prove very little: they score close to 0 on every criterion, grammar and vocabulary included.
 - A text that is off topic, or far from the word limit, loses points for how well it does the task. A text that is mostly copied from the task, or is not in English, scores close to 0 on every criterion.
 - When there are two tasks, give one score per criterion for both together. A task left empty counts as 0 for its half.
 

@@ -3,8 +3,11 @@ import type { AttemptFeedback } from "@/db/schema";
 import {
   AI_STALE_MS,
   aiGradingDue,
+  applyRules,
+  capByLength,
   feedbackText,
   gradeSchema,
+  lengthNote,
   parseGrade,
   systemPrompt,
   userPrompt,
@@ -66,6 +69,33 @@ describe("what AI is asked", () => {
 
   it("requires a score for every criterion", () => {
     expect(gradeSchema(on).properties.criteria.required).toEqual(rubric.map((_, i) => `c${i}`));
+  });
+});
+
+describe("short texts", () => {
+  const min = on.writing!.tasks[0].minWords;
+  const words = (n: number) => ({ W1: Array(n).fill("word").join(" ") });
+
+  it("cannot get more than their share of the points", () => {
+    const top = rubric.map((c) => c.max);
+    expect(capByLength(top, on, words(min / 5))).toEqual(rubric.map((c) => c.max / 5));
+    expect(capByLength(top, on, words(min))).toEqual(top);
+    expect(capByLength(top, on, words(Math.ceil(min * 0.8)))).toEqual(top);
+    // It only lowers a score, never raises it.
+    expect(capByLength(top.map(() => 0), on, words(min / 2))).toEqual(top.map(() => 0));
+  });
+
+  it("tells the student why", () => {
+    expect(lengthNote(on, words(7), "{words} of {min}")).toBe(`7 of ${min}`);
+    expect(lengthNote(on, words(min), "x")).toBeNull();
+  });
+
+  it("corrects marks given before the rule, also inside the comment", () => {
+    const old = rubric.map(() => 4);
+    const r = applyRules(old, `• ${rubric[0].name} (4/${rubric[0].max}): good`, on, words(min / 5), "short {words}");
+    expect(r.scores).toEqual(rubric.map(() => 1));
+    expect(r.comment).toBe(`short ${min / 5}\n\n• ${rubric[0].name} (1/${rubric[0].max}): good`);
+    expect(applyRules(old, "same", on, words(min), "short")).toEqual({ scores: old, comment: "same" });
   });
 });
 

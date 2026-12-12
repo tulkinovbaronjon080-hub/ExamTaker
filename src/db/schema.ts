@@ -79,7 +79,13 @@ export type CriteriaScores = { ta: number; cc: number; lr: number; gra: number }
  * AI marking of General English writing. at: when the run started ("running"), when to try again
  * ("retry") or when it ended. Removed when a teacher saves their own marks.
  */
-export type AiMarking = { status: "running" | "retry" | "done" | "failed"; at: number; tries: number };
+export type AiMarking = {
+  status: "running" | "retry" | "done" | "failed";
+  at: number;
+  tries: number;
+  /** The marking rules used (AI_RULES in lib/ai-grading-core.ts); missing = the first version. */
+  rules?: number;
+};
 export type AttemptFeedback = {
   task1?: CriteriaScores;
   task2?: CriteriaScores;

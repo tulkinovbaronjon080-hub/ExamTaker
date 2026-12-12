@@ -9,9 +9,13 @@ import { type AiMarking, type Attempt, attempts, tests } from "@/db/schema";
 import { type Locale, MESSAGES } from "@/i18n";
 import {
   AI_MAX_TRIES,
+  AI_RULES,
   aiGradingDue,
+  applyRules,
+  capByLength,
   feedbackText,
   gradeSchema,
+  lengthNote,
   parseGrade,
   systemPrompt,
   userPrompt,
@@ -59,6 +63,7 @@ export function scheduleAiGrading(attempt: Attempt, content: TestContent, locale
 
 /** When staff open a page: pick up submissions whose student closed the browser before the marking ran. */
 export async function sweepAiGrading(locale: Locale): Promise<void> {
+  await updateOldMarks();
   if (!aiConfigured()) return;
   const rows = await db
     .select({ attempt: attempts, content: tests.content })
@@ -69,6 +74,36 @@ export async function sweepAiGrading(locale: Locale): Promise<void> {
   const now = Date.now();
   const ids = rows.filter((r) => aiGradingDue(r.attempt, r.content, now)).slice(0, SWEEP).map((r) => r.attempt.id);
   if (ids.length) after(() => Promise.all(ids.map((id) => gradeWriting(id, locale))));
+}
+
+/** AI marks given under older rules get the current ones. A teacher's marks carry no "ai" and are never touched. */
+async function updateOldMarks(): Promise<void> {
+  const rows = await db
+    .select({ attempt: attempts, content: tests.content })
+    .from(attempts)
+    .innerJoin(tests, eq(attempts.testId, tests.id))
+    .where(
+      and(
+        eq(attempts.status, "graded"),
+        sql`json_extract(${attempts.feedback}, '$.ai.status') = 'done'`,
+        sql`coalesce(json_extract(${attempts.feedback}, '$.ai.rules'), 1) < ${AI_RULES}`,
+      ),
+    );
+  for (const { attempt: a, content } of rows) {
+    const fb = a.feedback;
+    if (!fb.ai || !fb.writingRubric || !content.writing || fb.writingRubric.length !== writingRubric(content).length) continue;
+    // The note goes in the language the feedback was written in.
+    const language = Object.values(MESSAGES).find((m) => fb.writingComment?.includes(m.results.aiScores)) ?? MESSAGES.en;
+    const { scores, comment } = applyRules(fb.writingRubric, fb.writingComment, content, a.answers, language.results.aiTooShort);
+    const points = { ...fb.points, writing: scores.reduce((s, x) => s + x, 0) };
+    const { total, max } = generalTotal(content, points);
+    await db
+      .update(attempts)
+      .set({
+        feedback: { ...fb, points, writingRubric: scores, writingComment: comment, total: total ?? undefined, max, ai: { ...fb.ai, rules: AI_RULES } },
+      })
+      .where(and(eq(attempts.id, a.id), eq(attempts.status, "graded"), sql`json_extract(${attempts.feedback}, '$.ai.at') = ${fb.ai.at}`));
+  }
 }
 
 async function gradeWriting(attemptId: number, locale: Locale): Promise<void> {
@@ -87,7 +122,10 @@ async function gradeWriting(attemptId: number, locale: Locale): Promise<void> {
     // Nothing written needs no AI: 0 on every criterion.
     const empty = writingIsEmpty(content, claimed.answers);
     const grade = empty ? null : parseGrade(await askGemini(content, claimed.answers, locale), content);
+    if (grade) grade.scores = capByLength(grade.scores, content, claimed.answers);
     const scores = grade?.scores ?? writingRubric(content).map(() => 0);
+    const t = MESSAGES[locale].results;
+    const comment = grade && [lengthNote(content, claimed.answers, t.aiTooShort), feedbackText(grade, content, t)].filter(Boolean).join("\n\n");
     const points = { ...claimed.feedback.points, writing: scores.reduce((s, x) => s + x, 0) };
     const { total, max } = generalTotal(content, points);
     await db
@@ -102,8 +140,8 @@ async function gradeWriting(attemptId: number, locale: Locale): Promise<void> {
           writingRubric: scores,
           total: total ?? undefined,
           max,
-          writingComment: grade ? feedbackText(grade, content, MESSAGES[locale].results) || undefined : undefined,
-          ai: { status: "done", at: Date.now(), tries },
+          writingComment: comment || undefined,
+          ai: { status: "done", at: Date.now(), tries, rules: AI_RULES },
         },
       })
       .where(mine(attemptId, at));

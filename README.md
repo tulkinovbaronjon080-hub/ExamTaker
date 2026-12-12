@@ -123,7 +123,7 @@ and Speaking are still marked by a teacher.
   redeploy). Without it, writing waits for the teacher as before.
 - `GEMINI_MODEL` changes the models, tried in order (default
   `gemini-3.6-flash,gemini-3.5-flash-lite`: the second steps in when the first is busy).
-- The free tier has per-minute and daily limits: submissions over the limit are retried
+- The free tier has per-minute and daily limits (20 requests a day for `gemini-3.6-flash` in December 2026): submissions over the limit are retried
   while the student's result page is open and whenever staff open Overview, Live or
   Submissions. After 3 failed tries the writing is left to the teacher.
 - Google may use texts sent on the **free** tier to improve its products, and its terms
