@@ -4,6 +4,7 @@ import {
   AI_STALE_MS,
   aiGradingDue,
   applyRules,
+  canAskAi,
   capByLength,
   feedbackText,
   gradeSchema,
@@ -49,6 +50,21 @@ describe("when AI marks", () => {
     expect(due({ status: "retry", at: now + 1, tries: 1 })).toBe(false);
     expect(due({ status: "retry", at: now, tries: 1 })).toBe(true);
     expect(due({ status: "failed", at: 0, tries: 3 })).toBe(false);
+  });
+
+  it("lets a teacher ask for a check, but not over a teacher's own marks", () => {
+    const a = (status: "submitted" | "graded", feedback: AttemptFeedback) => ({ status, feedback });
+    const done = { status: "done", at: 1, tries: 1 } as const;
+    const queuedAt = { status: "retry", at: 5, tries: 0, asked: true } as const;
+    expect(canAskAi(a("submitted", {}), off)).toBe(true);
+    expect(canAskAi(a("graded", { ai: done }), off)).toBe(true);
+    expect(canAskAi(a("graded", {}), on)).toBe(false);
+    expect(canAskAi(a("submitted", { ai: { status: "failed", at: 1, tries: 3 } }), on)).toBe(true);
+    // Once asked it is queued, even with the test's own switch off, and cannot be asked twice.
+    expect(aiGradingDue(a("submitted", { ai: queuedAt }), off, 5)).toBe(true);
+    expect(aiGradingDue(a("graded", { ai: done, aiAgain: queuedAt }), off, 5)).toBe(true);
+    expect(canAskAi(a("graded", { ai: done, aiAgain: queuedAt }), off)).toBe(false);
+    expect(aiGradingDue(a("graded", { aiAgain: queuedAt }), on, 5)).toBe(false);
   });
 
   it("knows an unanswered writing", () => {

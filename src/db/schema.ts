@@ -85,6 +85,8 @@ export type AiMarking = {
   tries: number;
   /** The marking rules used (AI_RULES in lib/ai-grading-core.ts); missing = the first version. */
   rules?: number;
+  /** A teacher pressed "Check with AI" for this writing (works even when the test has AI marking off). */
+  asked?: boolean;
 };
 export type AttemptFeedback = {
   task1?: CriteriaScores;
@@ -100,6 +102,8 @@ export type AttemptFeedback = {
   /** General English: the most points the test can give. */
   max?: number;
   ai?: AiMarking;
+  /** A second AI check asked for by a teacher. The marks above stay until it has finished. */
+  aiAgain?: AiMarking;
 };
 
 export const ATTEMPT_STATUSES = ["in_progress", "submitted", "graded"] as const;

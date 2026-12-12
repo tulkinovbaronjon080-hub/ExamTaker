@@ -11,7 +11,8 @@ import { attempts, type CriteriaScores, loginFailures, ROLES, tests, users } fro
 import { normalizeGroup, parseGroups } from "@/lib/exam-rules";
 import { parseDateTime } from "@/lib/time";
 import { fmt, type Messages } from "@/i18n";
-import { getMessages } from "@/i18n/server";
+import { getLocale, getMessages } from "@/i18n/server";
+import { queueAiCheck } from "@/lib/ai-grading";
 import { loadAttemptWithTest } from "@/lib/attempts";
 import { requireUser } from "@/lib/auth";
 import { removeRecordings } from "@/lib/recordings";
@@ -141,6 +142,15 @@ export async function deleteTest(testId: number) {
 const band = z.coerce.number().min(0).max(9);
 const wholeBand = z.coerce.number().int().min(0).max(9);
 
+/** "Check with AI" on one submission, or on every one in the filtered list. */
+export async function requestAiCheck(attemptIds: number[]) {
+  await staff();
+  const ids = z.array(z.number().int().positive()).max(200).safeParse(attemptIds);
+  if (!ids.success) return;
+  await queueAiCheck(ids.data, await getLocale());
+  refresh();
+}
+
 export type GradeState = { ok?: boolean; error?: string };
 
 /** "Save and grade next": the oldest other submission still waiting, or the waiting list when none is left. */
@@ -189,6 +199,7 @@ export async function gradeAttempt(_prev: GradeState, formData: FormData): Promi
           writingComment: String(formData.get("writingComment") ?? "").trim() || undefined,
           // From now on these are the teacher's marks, not the AI's.
           ai: undefined,
+          aiAgain: undefined,
         },
         status: "graded",
         gradedBy: teacher.id,

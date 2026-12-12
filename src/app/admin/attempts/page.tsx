@@ -6,7 +6,10 @@ import { Badge, cx, EmptyState, PageHeader, StatusBadge, ui } from "@/components
 import { db } from "@/db";
 import { type AttemptStatus, tests } from "@/db/schema";
 import { dateFormatter, getLocale, getMessages } from "@/i18n/server";
-import { sweepAiGrading } from "@/lib/ai-grading";
+import { aiConfigured, sweepAiGrading } from "@/lib/ai-grading";
+import { aiJob, canAskAi } from "@/lib/ai-grading-core";
+import { AutoRefresh } from "@/components/AutoRefresh";
+import { AiCheckButton } from "./AiCheckButton";
 import { requireUser } from "@/lib/auth";
 import { fmt } from "@/i18n/fmt";
 import { dayValue, filtersToQuery, parseResultFilters, singleDay } from "@/lib/result-table";
@@ -36,6 +39,12 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
     db.select({ id: tests.id, title: tests.title }).from(tests).orderBy(desc(tests.createdAt)),
     studentGroups(),
   ]);
+  // Writings in this list that AI can (re)check, and those already in its queue.
+  const ai = aiConfigured();
+  const ask = ai ? rows.filter((r) => canAskAi(r.attempt, r.content)) : [];
+  const askIds = ask.map((r) => r.attempt.id);
+  const again = ask.filter((r) => r.attempt.status === "graded").length;
+  const queued = ai ? rows.filter((r) => aiJob(r.attempt, r.content) != null).length : 0;
   const narrowed = Boolean(filters.testId || filters.group || filters.from || filters.to);
   const groupSelect = (id: string) =>
     groups.length > 0 && (
@@ -187,6 +196,27 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
             {t.showUngraded}
           </Link>
         </p>
+      )}
+      {(askIds.length > 0 || queued > 0) && (
+        <div className="mb-5 flex flex-wrap items-center gap-3">
+          {askIds.length > 0 && (
+            <AiCheckButton
+              attemptIds={askIds}
+              label={fmt(t.aiCheckList, { n: askIds.length })}
+              confirm={{
+                message: fmt(t.aiCheckConfirm, { n: askIds.length, again: again }),
+                confirmLabel: t.aiCheckStart,
+                cancelLabel: m.common.cancel,
+              }}
+            />
+          )}
+          {queued > 0 && (
+            <p role="status" className="text-sm font-medium text-indigo-800">
+              <AutoRefresh seconds={15} />
+              {fmt(t.aiQueue, { n: queued })}
+            </p>
+          )}
+        </div>
       )}
       {rows.length === 0 ? (
         <EmptyState title={t.emptyTitle} description={t.emptyDesc} />

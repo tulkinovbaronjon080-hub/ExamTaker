@@ -8,10 +8,13 @@ import { attempts, users } from "@/db/schema";
 import { fmt } from "@/i18n";
 import { dateFormatter, getMessages } from "@/i18n/server";
 import { loadAttemptWithTest } from "@/lib/attempts";
-import { aiGradingPending } from "@/lib/ai-grading";
+import { aiConfigured } from "@/lib/ai-grading";
+import { aiJob, canAskAi } from "@/lib/ai-grading-core";
 import { requireUser } from "@/lib/auth";
 import { isGeneral, markSection, writingRubric } from "@/lib/scoring";
 import { QUESTION_SECTIONS } from "@/lib/test-schema";
+import { AutoRefresh } from "@/components/AutoRefresh";
+import { AiCheckButton } from "../AiCheckButton";
 import { DeleteAttemptButton, GradeForm, RetakeButton } from "./GradeForm";
 
 export const metadata: Metadata = { title: "Submission" };
@@ -37,7 +40,8 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
     return m ? [{ section: s, marked: m }] : [];
   });
   const general = isGeneral(test.content);
-  const aiPending = aiGradingPending(attempt, test.content);
+  const aiQueued = aiConfigured() && aiJob(attempt, test.content) != null;
+  const askAi = aiConfigured() && canAskAi(attempt, test.content);
 
   return (
     <>
@@ -96,7 +100,8 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
           ))}
         </div>
         <div className="xl:col-start-2 xl:row-span-2 xl:row-start-1">
-          {attempt.status !== "in_progress" && (aiPending || attempt.feedback.ai?.status === "done" || attempt.feedback.ai?.status === "failed") && (
+          {aiQueued && <AutoRefresh seconds={10} />}
+          {attempt.status !== "in_progress" && (aiQueued || attempt.feedback.ai?.status === "done" || attempt.feedback.ai?.status === "failed") && (
             <p
               className={`mb-4 rounded-xl px-4 py-3 text-sm ring-1 ${
                 attempt.feedback.ai?.status === "failed"
@@ -104,8 +109,15 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
                   : "bg-indigo-50 text-indigo-900 ring-indigo-200"
               }`}
             >
-              {aiPending ? t.aiPending : attempt.feedback.ai?.status === "done" ? t.aiGraded : t.aiFailed}
+              {aiQueued ? t.aiPending : attempt.feedback.ai?.status === "done" ? t.aiGraded : t.aiFailed}
             </p>
+          )}
+          {askAi && (
+            <AiCheckButton
+              attemptIds={[attempt.id]}
+              label={attempt.feedback.ai?.status === "done" ? t.aiCheckAgain : t.aiCheck}
+              className="mb-4 w-full"
+            />
           )}
           {attempt.status === "in_progress" ? (
             <p className="rounded-xl bg-indigo-50 px-4 py-3 text-sm text-indigo-800 ring-1 ring-indigo-200">

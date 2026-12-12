@@ -2,7 +2,7 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { GoogleGenAI } from "@google/genai";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { after } from "next/server";
 import { db } from "@/db";
 import { type AiMarking, type Attempt, attempts, tests } from "@/db/schema";
@@ -11,7 +11,9 @@ import {
   AI_MAX_TRIES,
   AI_RULES,
   aiGradingDue,
+  aiJob,
   applyRules,
+  canAskAi,
   capByLength,
   feedbackText,
   gradeSchema,
@@ -19,7 +21,6 @@ import {
   parseGrade,
   systemPrompt,
   userPrompt,
-  wantsAiGrading,
   writingIsEmpty,
 } from "./ai-grading-core";
 import { loadAttemptWithTest } from "./attempts";
@@ -48,8 +49,7 @@ export function aiGradingPending(attempt: Attempt, content: TestContent): boolea
   return (
     aiConfigured() &&
     attempt.status === "submitted" &&
-    wantsAiGrading(content) &&
-    attempt.feedback.ai?.status !== "failed" &&
+    aiJob(attempt, content) != null &&
     attempt.submittedAt != null &&
     Date.now() - attempt.submittedAt.getTime() < WAIT_MS
   );
@@ -69,11 +69,36 @@ export async function sweepAiGrading(locale: Locale): Promise<void> {
     .select({ attempt: attempts, content: tests.content })
     .from(attempts)
     .innerJoin(tests, eq(attempts.testId, tests.id))
-    .where(and(eq(attempts.status, "submitted"), sql`json_extract(${tests.content}, '$.writing.aiGrading') = 1`))
+    .where(
+      or(
+        and(
+          eq(attempts.status, "submitted"),
+          or(sql`json_extract(${tests.content}, '$.writing.aiGrading') = 1`, sql`json_extract(${attempts.feedback}, '$.ai.asked') = 1`),
+        ),
+        and(eq(attempts.status, "graded"), sql`json_extract(${attempts.feedback}, '$.aiAgain') is not null`),
+      ),
+    )
     .orderBy(asc(attempts.submittedAt));
   const now = Date.now();
   const ids = rows.filter((r) => aiGradingDue(r.attempt, r.content, now)).slice(0, SWEEP).map((r) => r.attempt.id);
   if (ids.length) after(() => Promise.all(ids.map((id) => gradeWriting(id, locale))));
+}
+
+/** A teacher asked for a check (or another one) of these writings: queue them and start on the first few. */
+export async function queueAiCheck(ids: number[], locale: Locale): Promise<void> {
+  if (!aiConfigured() || ids.length === 0) return;
+  const rows = await db
+    .select({ attempt: attempts, content: tests.content })
+    .from(attempts)
+    .innerJoin(tests, eq(attempts.testId, tests.id))
+    .where(inArray(attempts.id, ids));
+  for (const { attempt, content } of rows) {
+    if (!canAskAi(attempt, content)) continue;
+    const key = attempt.status === "graded" ? "aiAgain" : "ai";
+    const seen = attempt.feedback[key];
+    await writeAi(attempt.id, { key, at: seen?.at ?? null }, { status: "retry", at: Date.now(), tries: 0, asked: true });
+  }
+  await sweepAiGrading(locale);
 }
 
 /** AI marks given under older rules get the current ones. A teacher's marks carry no "ai" and are never touched. */
@@ -110,12 +135,13 @@ async function gradeWriting(attemptId: number, locale: Locale): Promise<void> {
   const row = await loadAttemptWithTest(attemptId);
   if (!row || !aiGradingDue(row.attempt, row.test.content, Date.now())) return;
   const content = row.test.content;
-  const before = row.attempt.feedback.ai;
-  const tries = (before?.tries ?? 0) + 1;
+  const { key, seen } = aiJob(row.attempt, content)!;
+  const tries = (seen?.tries ?? 0) + 1;
+  const asked = seen?.asked;
 
   // Claim it: of several visits at the same moment only one may call the AI.
   const at = Date.now();
-  const claimed = await writeAi(attemptId, before?.at ?? null, { status: "running", at, tries });
+  const claimed = await writeAi(attemptId, { key, at: seen?.at ?? null }, { status: "running", at, tries, asked });
   if (!claimed) return;
 
   try {
@@ -142,39 +168,57 @@ async function gradeWriting(attemptId: number, locale: Locale): Promise<void> {
           max,
           writingComment: comment || undefined,
           ai: { status: "done", at: Date.now(), tries, rules: AI_RULES },
+          aiAgain: undefined,
         },
       })
-      .where(mine(attemptId, at));
+      .where(mine(attemptId, { key, at }));
   } catch (e) {
     const status = statusOf(e);
     // Never log the student's text: the status and the reason are enough.
     console.error(`AI grading of attempt ${attemptId} failed (try ${tries}, HTTP ${status ?? "-"}): ${(e as Error).message?.slice(0, 300)}`);
     // Over the limit (a whole class finishing at once) or Google is overloaded: wait; it does not count as a try.
-    const next: AiMarking =
+    // When the day's free requests are used up, asking every minute is pointless.
+    const pause = status === 429 && /per day/i.test((e as Error).message ?? "") ? 30 * 60_000 : 60_000;
+    const next: AiMarking | null =
       status === 429 || status === 503
-        ? { status: "retry", at: Date.now() + 60_000 + Math.round(Math.random() * 60_000), tries: tries - 1 }
+        ? { status: "retry", at: Date.now() + pause + Math.round(Math.random() * 60_000), tries: tries - 1, asked }
         : tries < AI_MAX_TRIES
-          ? { status: "retry", at: Date.now() + 30_000, tries }
-          : { status: "failed", at: Date.now(), tries };
-    await writeAi(attemptId, at, next);
+          ? { status: "retry", at: Date.now() + 30_000, tries, asked }
+          : // A repeated check that cannot be done simply ends: the marks from the first one stay.
+            key === "aiAgain"
+            ? null
+            : { status: "failed", at: Date.now(), tries };
+    await writeAi(attemptId, { key, at }, next);
   }
 }
 
-/** Still waiting for a mark, and still in the state we last saw: a teacher's own grade is never overwritten. */
-const mine = (attemptId: number, seenAt: number | null) =>
+type Slot = { key: "ai" | "aiAgain"; at: number | null };
+const path$ = (key: Slot["key"]) => sql.raw(key === "ai" ? "'$.ai'" : "'$.aiAgain'");
+
+/**
+ * Still in the state we last saw. Saving a teacher's marks removes "ai" and "aiAgain", so a run that
+ * finishes later finds nothing to write to and never overwrites them.
+ */
+const mine = (attemptId: number, { key, at }: Slot) =>
   and(
     eq(attempts.id, attemptId),
-    eq(attempts.status, "submitted"),
-    seenAt == null
-      ? sql`json_extract(${attempts.feedback}, '$.ai.at') is null`
-      : sql`json_extract(${attempts.feedback}, '$.ai.at') = ${seenAt}`,
+    key === "ai"
+      ? eq(attempts.status, "submitted")
+      : and(eq(attempts.status, "graded"), sql`json_extract(${attempts.feedback}, '$.ai.status') = 'done'`),
+    at == null
+      ? sql`json_extract(${attempts.feedback}, ${path$(key)}) is null`
+      : sql`json_extract(json_extract(${attempts.feedback}, ${path$(key)}), '$.at') = ${at}`,
   );
 
-async function writeAi(attemptId: number, seenAt: number | null, ai: AiMarking): Promise<Attempt | undefined> {
+async function writeAi(attemptId: number, slot: Slot, ai: AiMarking | null): Promise<Attempt | undefined> {
   const [updated] = await db
     .update(attempts)
-    .set({ feedback: sql`json_set(${attempts.feedback}, '$.ai', json(${JSON.stringify(ai)}))` })
-    .where(mine(attemptId, seenAt))
+    .set({
+      feedback: ai
+        ? sql`json_set(${attempts.feedback}, ${path$(slot.key)}, json(${JSON.stringify(ai)}))`
+        : sql`json_remove(${attempts.feedback}, ${path$(slot.key)})`,
+    })
+    .where(mine(attemptId, slot))
     .returning();
   return updated;
 }

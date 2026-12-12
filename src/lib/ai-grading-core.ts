@@ -1,4 +1,4 @@
-import type { Attempt } from "@/db/schema";
+import type { AiMarking, Attempt } from "@/db/schema";
 import { countWords, isGeneral, writingRubric } from "./scoring";
 import type { TestContent } from "./test-schema";
 
@@ -17,18 +17,42 @@ export const AI_RULES = 2;
 /** From this share of the required words on, length is left to the marker's judgement. */
 const LONG_ENOUGH = 0.8;
 
-/** The teacher switched AI marking on for this test. General English only; a recorded Speaking section needs a person. */
+/** AI can mark this test's writing: General English only; a recorded Speaking section needs a person. */
+export function canAiGrade(content: TestContent): boolean {
+  return isGeneral(content) && Boolean(content.writing) && !content.speaking;
+}
+
+/** The teacher switched AI marking on for this test. */
 export function wantsAiGrading(content: TestContent): boolean {
-  return isGeneral(content) && Boolean(content.writing?.aiGrading) && !content.speaking;
+  return canAiGrade(content) && Boolean(content.writing?.aiGrading);
+}
+
+type Marked = Pick<Attempt, "status" | "feedback">;
+
+/**
+ * The AI work open for this attempt, or null: "ai" is the first marking of a submitted writing, "aiAgain" a
+ * repeated check of one the AI has marked. A writing marked by a teacher has neither.
+ */
+export function aiJob(attempt: Marked, content: TestContent): { key: "ai" | "aiAgain"; seen: AiMarking | undefined } | null {
+  if (!canAiGrade(content)) return null;
+  const { ai, aiAgain } = attempt.feedback;
+  if (attempt.status === "graded") return ai?.status === "done" && aiAgain ? { key: "aiAgain", seen: aiAgain } : null;
+  if (attempt.status !== "submitted" || ai?.status === "failed") return null;
+  return wantsAiGrading(content) || ai?.asked ? { key: "ai", seen: ai } : null;
 }
 
 /** Should a marking run start for this attempt now? */
-export function aiGradingDue(attempt: Pick<Attempt, "status" | "feedback">, content: TestContent, now: number): boolean {
-  if (attempt.status !== "submitted" || !wantsAiGrading(content)) return false;
-  const ai = attempt.feedback.ai;
-  if (!ai) return true;
-  if (ai.status === "running") return now - ai.at > AI_STALE_MS;
-  return ai.status === "retry" && now >= ai.at;
+export function aiGradingDue(attempt: Marked, content: TestContent, now: number): boolean {
+  const job = aiJob(attempt, content);
+  if (!job) return false;
+  if (!job.seen) return true;
+  return job.seen.status === "running" ? now - job.seen.at > AI_STALE_MS : now >= job.seen.at;
+}
+
+/** May a teacher ask for an AI check? Not while one is open, and never over a teacher's own marks. */
+export function canAskAi(attempt: Marked, content: TestContent): boolean {
+  if (!canAiGrade(content) || aiJob(attempt, content)) return false;
+  return attempt.status === "submitted" || (attempt.status === "graded" && attempt.feedback.ai?.status === "done");
 }
 
 export function writingIsEmpty(content: TestContent, answers: Record<string, string>): boolean {
