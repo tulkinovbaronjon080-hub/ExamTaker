@@ -90,6 +90,8 @@ describe("a sentence instead of the missing words", () => {
     expect(answerInSentence("My cousins lived in France.", "lived", live)).toBe(true);
     expect(answerInSentence("My cousins lived (live) in France. Now they live in Singapore.", "lived", live)).toBe(true);
     expect(answerInSentence("I didn’t visit the church", "didn't visit", "I ___ (not visit) the church.")).toBe(true);
+    expect(answerInSentence("They went by car", "went", "___ (they / go / by car)")).toBe(true);
+    expect(answerInSentence("We felt tired yesterday evening", "felt", "tired / felt / we / yesterday evening")).toBe(true);
     expect(answerInSentence("What time did Tyler arrive?", "did arrive", "What time ___ Tyler ___ (arrive)?")).toBe(true);
   });
   it("does not count without them, in another form, or with the opposite meaning", () => {

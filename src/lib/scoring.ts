@@ -40,7 +40,9 @@ export function answerInSentence(given: string, answer: string, prompt: string):
   const question = wordsOf(prompt.replace(/\([^)]*\)/g, " "));
   const extra = (w: string) => said.includes(w) && !asked.includes(w) && !question.includes(w);
   if (said.some((w) => isNegative(w) && extra(w))) return false;
-  if ([...prompt.matchAll(/\(([^)]*)\)/g)].some((m) => extra(wordsOf(m[1]).at(-1) ?? ""))) return false;
+  // Only a hint of one verb, "(live)" or "(not visit)": a longer one, "(they / go / by car)", is meant to be used.
+  const hints = [...prompt.matchAll(/\(([^)]*)\)/g)].map((m) => wordsOf(m[1]).filter((w) => w !== "not"));
+  if (hints.some((h) => h.length === 1 && extra(h[0]))) return false;
 
   // Several blanks share one answer ("What time ___ Tyler ___?" = "did arrive"): the words stand apart in the sentence.
   if (prompt.split("___").length > 2) {
@@ -49,7 +51,9 @@ export function answerInSentence(given: string, answer: string, prompt: string):
     return found === asked.length;
   }
   const times = (words: string[]) => words.filter((_, i) => asked.every((w, j) => words[i + j] === w)).length;
-  return times(said) > times(question);
+  // With a blank, the same words elsewhere in the question are not the student's answer. Without one ("put the words
+  // in order"), the question may well contain them.
+  return times(said) > (prompt.includes("___") ? times(question) : 0);
 }
 
 export type MarkedQuestion = {
