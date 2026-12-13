@@ -638,7 +638,6 @@ export const uz: Messages = {
     aiMistakes: "Xatolar va to‘g‘ri varianti",
     aiScores: "Ballaringiz",
     aiNext: "Endi nimani mashq qilish kerak",
-    aiTooShort: "Matningizda {words} ta so‘z bor, kamida {min} ta kerak. Shuning uchun ball cheklangan: matn qancha qisqa bo‘lsa, har bir mezon bo‘yicha shuncha kam ball beriladi.",
   },
 
   examHelp: {

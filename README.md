@@ -115,6 +115,7 @@ deletes it). Speaking recordings are 64 kbps, about 2.4 MB for 5 minutes. After 
 
 - **IELTS**: Listening, Reading, Writing, Speaking; bands 0–9.
 - **General English**: Listening, Reading, Grammar, Vocabulary, Writing; points per section.
+  A typed Grammar answer also counts when it is a whole sentence with the asked words in it.
 - **Academic English**: Multiple Choice (marked automatically, 80 points unless you change it)
   and Writing (by criteria, 20 points). Each type has its own Word template in the editor.
 
@@ -123,7 +124,8 @@ deletes it). Speaking recordings are 64 kbps, about 2.4 MB for 5 minutes. After 
 In the test editor, tick **AI marks the writing** for a General or Academic English test. When a
 student submits, Google Gemini scores each criterion of the test and writes feedback;
 the result is labelled as AI's, and a teacher can change it at any time. IELTS writing
-and Speaking are still marked by a teacher.
+and Speaking are still marked by a teacher. The AI is told to be a little generous and to ignore
+the length of the text; a **Punctuation** criterion gets full points instead of being judged.
 
 - Create a key at <https://aistudio.google.com/apikey> and set `GEMINI_API_KEY`
   (locally in `.env.local`, on Vercel under **Settings → Environment Variables**, then

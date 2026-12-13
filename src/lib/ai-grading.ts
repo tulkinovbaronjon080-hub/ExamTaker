@@ -9,15 +9,11 @@ import { type AiMarking, type Attempt, attempts, tests } from "@/db/schema";
 import { type Locale, MESSAGES } from "@/i18n";
 import {
   AI_MAX_TRIES,
-  AI_RULES,
   aiGradingDue,
   aiJob,
-  applyRules,
   canAskAi,
-  capByLength,
   feedbackText,
   gradeSchema,
-  lengthNote,
   parseGrade,
   systemPrompt,
   userPrompt,
@@ -25,7 +21,7 @@ import {
 } from "./ai-grading-core";
 import { loadAttemptWithTest } from "./attempts";
 import { extensionOf, MEDIA_TYPES, SAFE_NAME } from "./media";
-import { generalTotal, markedRubric, writingRubric } from "./scoring";
+import { generalTotal, writingRubric } from "./scoring";
 import { readBlobFile, usesBlob } from "./storage";
 import type { TestContent } from "./test-schema";
 
@@ -63,7 +59,6 @@ export function scheduleAiGrading(attempt: Attempt, content: TestContent, locale
 
 /** When staff open a page: pick up submissions whose student closed the browser before the marking ran. */
 export async function sweepAiGrading(locale: Locale): Promise<void> {
-  await updateOldMarks();
   if (!aiConfigured()) return;
   const rows = await db
     .select({ attempt: attempts, content: tests.content })
@@ -101,37 +96,6 @@ export async function queueAiCheck(ids: number[], locale: Locale): Promise<void>
   await sweepAiGrading(locale);
 }
 
-/** AI marks given under older rules get the current ones. A teacher's marks carry no "ai" and are never touched. */
-async function updateOldMarks(): Promise<void> {
-  const rows = await db
-    .select({ attempt: attempts, content: tests.content })
-    .from(attempts)
-    .innerJoin(tests, eq(attempts.testId, tests.id))
-    .where(
-      and(
-        eq(attempts.status, "graded"),
-        sql`json_extract(${attempts.feedback}, '$.ai.status') = 'done'`,
-        sql`coalesce(json_extract(${attempts.feedback}, '$.ai.rules'), 1) < ${AI_RULES}`,
-      ),
-    );
-  for (const { attempt: a, content: current } of rows) {
-    const fb = a.feedback;
-    if (!fb.ai || !fb.writingRubric || !current.writing || fb.writingRubric.length !== markedRubric(current, fb).length) continue;
-    const content = { ...current, writing: { ...current.writing, rubric: markedRubric(current, fb) } };
-    // The note goes in the language the feedback was written in.
-    const language = Object.values(MESSAGES).find((m) => fb.writingComment?.includes(m.results.aiScores)) ?? MESSAGES.en;
-    const { scores, comment } = applyRules(fb.writingRubric, fb.writingComment, content, a.answers, language.results.aiTooShort);
-    const points = { ...fb.points, writing: scores.reduce((s, x) => s + x, 0) };
-    const { total, max } = generalTotal(content, points);
-    await db
-      .update(attempts)
-      .set({
-        feedback: { ...fb, points, writingRubric: scores, writingComment: comment, total: total ?? undefined, max, ai: { ...fb.ai, rules: AI_RULES } },
-      })
-      .where(and(eq(attempts.id, a.id), eq(attempts.status, "graded"), sql`json_extract(${attempts.feedback}, '$.ai.at') = ${fb.ai.at}`));
-  }
-}
-
 async function gradeWriting(attemptId: number, locale: Locale): Promise<void> {
   const row = await loadAttemptWithTest(attemptId);
   if (!row || !aiGradingDue(row.attempt, row.test.content, Date.now())) return;
@@ -149,10 +113,8 @@ async function gradeWriting(attemptId: number, locale: Locale): Promise<void> {
     // Nothing written needs no AI: 0 on every criterion.
     const empty = writingIsEmpty(content, claimed.answers);
     const grade = empty ? null : parseGrade(await askGemini(content, claimed.answers, locale), content);
-    if (grade) grade.scores = capByLength(grade.scores, content, claimed.answers);
     const scores = grade?.scores ?? writingRubric(content).map(() => 0);
-    const t = MESSAGES[locale].results;
-    const comment = grade && [lengthNote(content, claimed.answers, t.aiTooShort), feedbackText(grade, content, t)].filter(Boolean).join("\n\n");
+    const comment = grade && feedbackText(grade, content, MESSAGES[locale].results);
     const points = { ...claimed.feedback.points, writing: scores.reduce((s, x) => s + x, 0) };
     const { total, max } = generalTotal(content, points);
     await db
@@ -169,7 +131,7 @@ async function gradeWriting(attemptId: number, locale: Locale): Promise<void> {
           total: total ?? undefined,
           max,
           writingComment: comment || undefined,
-          ai: { status: "done", at: Date.now(), tries, rules: AI_RULES },
+          ai: { status: "done", at: Date.now(), tries },
           aiAgain: undefined,
         },
       })

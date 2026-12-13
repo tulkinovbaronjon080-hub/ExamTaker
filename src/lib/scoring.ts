@@ -24,6 +24,34 @@ function acceptedAnswers(group: QuestionGroup, answer: string | string[]): strin
   return list.map(normalizeAnswer);
 }
 
+const wordsOf = (s: string): string[] => s.toLowerCase().replace(/[‘’]/g, "'").match(/[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu) ?? [];
+const isNegative = (w: string) => w === "not" || w === "never" || w === "cannot" || w.endsWith("n't");
+
+/**
+ * A student who wrote a sentence where only the missing words were asked for: right when the asked words are in it
+ * ("My cousins lived in France" for "lived"). Not when it turns the meaning round ("did not live"), keeps the
+ * bracketed verb beside the answer ("live lived"), or the words only come from the question itself.
+ */
+export function answerInSentence(given: string, answer: string, prompt: string): boolean {
+  // Students may copy the hint in brackets along with the sentence.
+  const said = wordsOf(given.replace(/\([^)]*\)/g, " "));
+  const asked = wordsOf(answer);
+  if (asked.length === 0 || said.length <= asked.length) return false;
+  const question = wordsOf(prompt.replace(/\([^)]*\)/g, " "));
+  const extra = (w: string) => said.includes(w) && !asked.includes(w) && !question.includes(w);
+  if (said.some((w) => isNegative(w) && extra(w))) return false;
+  if ([...prompt.matchAll(/\(([^)]*)\)/g)].some((m) => extra(wordsOf(m[1]).at(-1) ?? ""))) return false;
+
+  // Several blanks share one answer ("What time ___ Tyler ___?" = "did arrive"): the words stand apart in the sentence.
+  if (prompt.split("___").length > 2) {
+    let found = 0;
+    for (const w of said) if (w === asked[found]) found++;
+    return found === asked.length;
+  }
+  const times = (words: string[]) => words.filter((_, i) => asked.every((w, j) => words[i + j] === w)).length;
+  return times(said) > times(question);
+}
+
 export type MarkedQuestion = {
   n: number;
   key: string;
@@ -36,6 +64,8 @@ export function markGroups(
   prefix: string,
   groups: QuestionGroup[],
   answers: Record<string, string>,
+  /** Typed answers may be a whole sentence with the asked words in it (see answerInSentence). */
+  sentences = false,
 ): MarkedQuestion[] {
   const out: MarkedQuestion[] = [];
   for (const g of groups) {
@@ -46,7 +76,10 @@ export function markGroups(
       const norm = normalizeAnswer(given);
       const isCorrect =
         norm.length > 0 &&
-        (accepted.includes(norm) || (g.type === "gap" && accepted.includes(norm.replace(/[\s-]/g, ""))));
+        (accepted.includes(norm) ||
+          (g.type === "gap" &&
+            (accepted.includes(norm.replace(/[\s-]/g, "")) ||
+              (sentences && [q.answer].flat().some((a) => answerInSentence(given, a, q.prompt))))));
       out.push({
         n: q.n,
         key,
@@ -199,7 +232,7 @@ export function marksAreCurrent(content: TestContent, feedback: AttemptFeedback)
 /** Answers of one auto-marked section (null if the test does not have it). */
 export function markSection(content: TestContent, section: QuestionSectionKey, answers: Record<string, string>) {
   const groups = groupsOf(content, section);
-  return groups ? markGroups(ANSWER_PREFIX[section], groups, answers) : null;
+  return groups ? markGroups(ANSWER_PREFIX[section], groups, answers, section === "grammar") : null;
 }
 
 /** Sections of a General English test, in exam order, with the most points each can give. */

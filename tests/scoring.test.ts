@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SAMPLE_GENERAL, SAMPLE_TEST } from "@/lib/sample-test";
 import {
+  answerInSentence,
   autoPoints,
   countWords,
   DEFAULT_RUBRIC,
@@ -80,6 +81,32 @@ describe("markGroups", () => {
   it("shows every accepted answer", () => {
     const g: QuestionGroup = { type: "gap", instructions: "", questions: [{ n: 1, prompt: "x", answer: ["colour", "color"] }] };
     expect(markGroups("R", [g], { R1: "Color" })[0]).toMatchObject({ isCorrect: true, correct: "colour / color" });
+  });
+});
+
+describe("a sentence instead of the missing words", () => {
+  const live = "My cousins ___ (live) in France. Now they live in Singapore.";
+  it("counts when the asked words are in it", () => {
+    expect(answerInSentence("My cousins lived in France.", "lived", live)).toBe(true);
+    expect(answerInSentence("My cousins lived (live) in France. Now they live in Singapore.", "lived", live)).toBe(true);
+    expect(answerInSentence("I didn’t visit the church", "didn't visit", "I ___ (not visit) the church.")).toBe(true);
+    expect(answerInSentence("What time did Tyler arrive?", "did arrive", "What time ___ Tyler ___ (arrive)?")).toBe(true);
+  });
+  it("does not count without them, in another form, or with the opposite meaning", () => {
+    expect(answerInSentence("My cousins live in France", "lived", live)).toBe(false);
+    expect(answerInSentence("Pia and Sophie chat chatted for hours", "chatted", "Pia and Sophie ___ (chat) for hours.")).toBe(false);
+    expect(answerInSentence("She is not a doctor", "is", "She ___ a doctor.")).toBe(false);
+    expect(answerInSentence("She has the dog and a cat", "a", "She has ___ dog and a cat.")).toBe(false);
+    expect(answerInSentence("We were at the theatre", "the", "We were at ___ home.")).toBe(true);
+    expect(answerInSentence("Arrive Tyler did", "did arrive", "What time ___ Tyler ___ (arrive)?")).toBe(false);
+    expect(answerInSentence("lived", "lived", live)).toBe(false); // the plain answer is matched elsewhere
+  });
+  it("is only for Grammar", () => {
+    const part = { durationMinutes: 5, parts: [{ title: "", groups: [{ type: "gap", instructions: "", questions: [{ n: 1, prompt: live, answer: "lived" }] }] }] };
+    const c = testContentSchema.parse({ format: "general", grammar: part, vocabulary: part });
+    const text = "My cousins lived in France";
+    expect(markSection(c, "grammar", { G1: text })![0].isCorrect).toBe(true);
+    expect(markSection(c, "vocabulary", { V1: text })![0].isCorrect).toBe(false);
   });
 });
 

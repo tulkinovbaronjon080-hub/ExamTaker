@@ -83,8 +83,6 @@ export type AiMarking = {
   status: "running" | "retry" | "done" | "failed";
   at: number;
   tries: number;
-  /** The marking rules used (AI_RULES in lib/ai-grading-core.ts); missing = the first version. */
-  rules?: number;
   /** A teacher pressed "Check with AI" for this writing (works even when the test has AI marking off). */
   asked?: boolean;
 };
