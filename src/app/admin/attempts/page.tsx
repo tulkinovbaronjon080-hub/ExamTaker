@@ -4,10 +4,10 @@ import Link from "next/link";
 import { ScoreCells } from "@/components/results";
 import { Badge, cx, EmptyState, PageHeader, StatusBadge, ui } from "@/components/ui";
 import { db } from "@/db";
-import { type AttemptStatus, tests } from "@/db/schema";
+import { type Attempt, type AttemptStatus, tests } from "@/db/schema";
 import { dateFormatter, getLocale, getMessages } from "@/i18n/server";
 import { aiConfigured, sweepAiGrading } from "@/lib/ai-grading";
-import { aiJob, canAskAi } from "@/lib/ai-grading-core";
+import { aiProgress, canAskAi } from "@/lib/ai-grading-core";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { AiCheckButton } from "./AiCheckButton";
 import { requireUser } from "@/lib/auth";
@@ -27,6 +27,37 @@ export const maxDuration = 120;
 const FILTERS: (AttemptStatus | null)[] = [null, "submitted", "graded", "in_progress"];
 const dayLabel = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: TIME_ZONE });
 
+/** Beside the status: AI is checking this writing, it waits in the queue, or AI marked it (and when). */
+function AiState({
+  attempt,
+  progress,
+  t,
+  markedAt,
+}: {
+  attempt: Attempt;
+  progress: ReturnType<typeof aiProgress>;
+  t: { aiBadge: string; aiRunning: string; aiWaiting: string };
+  markedAt: (d: Date) => string;
+}) {
+  const ai = attempt.feedback.ai;
+  if (progress === "running") {
+    return (
+      <Badge tone="blue">
+        <span aria-hidden className="mr-1.5 size-2 animate-pulse rounded-full bg-indigo-600 motion-reduce:animate-none" />
+        {t.aiRunning}
+      </Badge>
+    );
+  }
+  if (progress === "waiting") return <Badge>{t.aiWaiting}</Badge>;
+  if (ai?.status !== "done") return null;
+  return (
+    <>
+      <Badge tone="blue">{t.aiBadge}</Badge>
+      <span className="text-xs whitespace-nowrap text-slate-500">{markedAt(new Date(ai.at))}</span>
+    </>
+  );
+}
+
 export default async function AttemptsPage({ searchParams }: PageProps<"/admin/attempts">) {
   const [, m, formatDate] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), dateFormatter()]);
   const t = m.submissions;
@@ -44,7 +75,9 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
   const ask = ai ? rows.filter((r) => canAskAi(r.attempt, r.content)) : [];
   const askIds = ask.map((r) => r.attempt.id);
   const again = ask.filter((r) => r.attempt.status === "graded").length;
-  const queued = ai ? rows.filter((r) => aiJob(r.attempt, r.content) != null).length : 0;
+  const progress = new Map(rows.map((r) => [r.attempt.id, ai ? aiProgress(r.attempt, r.content) : null]));
+  const running = [...progress.values()].filter((x) => x === "running").length;
+  const waiting = [...progress.values()].filter((x) => x === "waiting").length;
   const narrowed = Boolean(filters.testId || filters.group || filters.from || filters.to);
   const groupSelect = (id: string) =>
     groups.length > 0 && (
@@ -197,7 +230,7 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
           </Link>
         </p>
       )}
-      {(askIds.length > 0 || queued > 0) && (
+      {(askIds.length > 0 || running + waiting > 0) && (
         <div className="mb-5 flex flex-wrap items-center gap-3">
           {askIds.length > 0 && (
             <AiCheckButton
@@ -210,10 +243,10 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
               }}
             />
           )}
-          {queued > 0 && (
+          {running + waiting > 0 && (
             <p role="status" className="text-sm font-medium text-indigo-800">
               <AutoRefresh seconds={15} />
-              {fmt(t.aiQueue, { n: queued })}
+              {fmt(t.aiQueue, { running, waiting })}
             </p>
           )}
         </div>
@@ -233,7 +266,7 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
                   <span className="mt-1.5 flex flex-wrap items-center gap-2">
                     <span className="inline-flex flex-wrap items-center gap-1.5">
                       <StatusBadge status={a.status} labels={m.common.statuses} />
-                      {a.feedback.ai?.status === "done" && <Badge tone="blue">{t.aiBadge}</Badge>}
+                      <AiState attempt={a} progress={progress.get(a.id) ?? null} t={t} markedAt={formatDate} />
                     </span>
                     {(a.leftCount ?? 0) > 0 && (
                       <span className="text-xs font-medium text-red-700">{fmt(t.leftPage, { n: a.leftCount ?? 0 })}</span>
@@ -286,7 +319,7 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
                   <td className={ui.td}>
                     <span className="inline-flex flex-wrap items-center gap-1.5">
                       <StatusBadge status={a.status} labels={m.common.statuses} />
-                      {a.feedback.ai?.status === "done" && <Badge tone="blue">{t.aiBadge}</Badge>}
+                      <AiState attempt={a} progress={progress.get(a.id) ?? null} t={t} markedAt={formatDate} />
                     </span>
                   </td>
                   <td className={cx(ui.td, "text-right whitespace-nowrap")}>

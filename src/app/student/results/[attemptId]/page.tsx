@@ -45,7 +45,7 @@ export default async function ResultsPage({ params }: PageProps<"/student/result
     .sort((a, b) => b.c / b.t - a.c / a.t)[0];
   const fresh = justSubmitted(attempt.submittedAt);
   // General English with AI marking: starts (or retries) it if needed and shows the score when it is ready.
-  scheduleAiGrading(attempt, test.content, await getLocale());
+  await scheduleAiGrading(attempt, test.content, await getLocale());
   const aiPending = aiGradingPending(attempt, test.content);
   const byAi = fb.ai?.status === "done";
 

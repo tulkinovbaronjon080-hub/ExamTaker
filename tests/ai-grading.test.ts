@@ -3,6 +3,7 @@ import type { AttemptFeedback } from "@/db/schema";
 import {
   AI_STALE_MS,
   aiGradingDue,
+  aiProgress,
   canAskAi,
   feedbackText,
   gradeSchema,
@@ -64,6 +65,17 @@ describe("when AI marks", () => {
     expect(aiGradingDue(a("graded", { ai: done, aiAgain: queuedAt }), off, 5)).toBe(true);
     expect(canAskAi(a("graded", { ai: done, aiAgain: queuedAt }), off)).toBe(false);
     expect(aiGradingDue(a("graded", { aiAgain: queuedAt }), on, 5)).toBe(false);
+  });
+
+  it("tells the list which writings are being checked and which wait", () => {
+    const now = 10_000_000;
+    const done = { status: "done", at: 1, tries: 1 } as const;
+    const running = { status: "running", at: now - 1000, tries: 1 } as const;
+    expect(aiProgress({ status: "submitted", feedback: {} }, on, now)).toBe("waiting");
+    expect(aiProgress({ status: "submitted", feedback: { ai: running } }, on, now)).toBe("running");
+    expect(aiProgress({ status: "submitted", feedback: { ai: { ...running, at: 0 } } }, on, now)).toBe("waiting");
+    expect(aiProgress({ status: "graded", feedback: { ai: done } }, on, now)).toBeNull();
+    expect(aiProgress({ status: "graded", feedback: { ai: done, aiAgain: running } }, on, now)).toBe("running");
   });
 
   it("knows an unanswered writing", () => {

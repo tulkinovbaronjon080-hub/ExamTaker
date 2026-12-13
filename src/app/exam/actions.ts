@@ -132,7 +132,7 @@ export async function finishSection(attemptId: number, section: SectionKey, answ
   attempt = await syncExpiredSections(attempt, row.test.content);
 
   if (attempt.status !== "in_progress") {
-    scheduleAiGrading(attempt, row.test.content, await getLocale());
+    await scheduleAiGrading(attempt, row.test.content, await getLocale());
     redirect(`/student/results/${attemptId}`);
   }
   refresh();

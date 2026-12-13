@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { GoogleGenAI } from "@google/genai";
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
+import { io } from "next/cache";
 import { after } from "next/server";
 import { db } from "@/db";
 import { type AiMarking, type Attempt, attempts, tests } from "@/db/schema";
@@ -52,7 +53,8 @@ export function aiGradingPending(attempt: Attempt, content: TestContent): boolea
 }
 
 /** Mark this attempt's writing once the response has been sent, if it is due. Safe to call on every visit. */
-export function scheduleAiGrading(attempt: Attempt, content: TestContent, locale: Locale): void {
+export async function scheduleAiGrading(attempt: Attempt, content: TestContent, locale: Locale): Promise<void> {
+  await io(); // as in sweepAiGrading
   if (!aiConfigured() || !aiGradingDue(attempt, content, Date.now())) return;
   after(() => gradeWriting(attempt.id, locale));
 }
@@ -60,6 +62,9 @@ export function scheduleAiGrading(attempt: Attempt, content: TestContent, locale
 /** When staff open a page: pick up submissions whose student closed the browser before the marking ran. */
 export async function sweepAiGrading(locale: Locale): Promise<void> {
   if (!aiConfigured()) return;
+  // Links to these pages are prefetched, which runs the page too. Work started there is cut off before the AI
+  // answers and uses up the tries; io() stops a prefetch here, so only a real visit goes on.
+  await io();
   const rows = await db
     .select({ attempt: attempts, content: tests.content })
     .from(attempts)

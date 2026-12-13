@@ -59,6 +59,13 @@ export function aiGradingDue(attempt: Marked, content: TestContent, now: number)
   return job.seen.status === "running" ? now - job.seen.at > AI_STALE_MS : now >= job.seen.at;
 }
 
+/** What to show for this attempt: AI is reading it now, it waits its turn, or nothing (null). A dead run waits again. */
+export function aiProgress(attempt: Marked, content: TestContent, now = Date.now()): "running" | "waiting" | null {
+  const job = aiJob(attempt, content);
+  if (!job) return null;
+  return job.seen?.status === "running" && now - job.seen.at <= AI_STALE_MS ? "running" : "waiting";
+}
+
 /** May a teacher ask for an AI check? Not while one is open, and never over a teacher's own marks. */
 export function canAskAi(attempt: Marked, content: TestContent): boolean {
   if (!canAiGrade(content) || aiJob(attempt, content)) return false;
