@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { normalizeLogin, parseStudentList, STUDENT_ID } from "@/lib/students";
+import { normalizeLogin, parseStudentList, STUDENT_ID, studentEmail } from "@/lib/students";
 
 describe("normalizeLogin", () => {
   it("lower-cases emails and upper-cases student IDs without spaces", () => {
     expect(normalizeLogin("  Ali@Uni.UZ ")).toBe("ali@uni.uz");
     expect(normalizeLogin(" u22 10345 ")).toBe("U2210345");
     expect(normalizeLogin("2210345")).toBe("2210345");
+  });
+
+  it("turns a student ID into the university email", () => {
+    expect(studentEmail("260188", "npuu.uz")).toBe("260188@npuu.uz");
+    expect(studentEmail("U2210345", "npuu.uz")).toBe("u2210345@npuu.uz");
+    expect(studentEmail("ali@uni.uz", "npuu.uz")).toBe("ali@uni.uz");
   });
 
   it("accepts student IDs with at least one digit", () => {

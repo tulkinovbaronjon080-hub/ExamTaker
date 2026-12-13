@@ -10,6 +10,9 @@ import { aiConfigured, sweepAiGrading } from "@/lib/ai-grading";
 import { aiProgress, canAskAi } from "@/lib/ai-grading-core";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { AiCheckButton } from "./AiCheckButton";
+import { EmailButton } from "./EmailButton";
+import { mailConfigured } from "@/lib/mailer";
+import { emailDue } from "@/lib/result-email";
 import { requireUser } from "@/lib/auth";
 import { fmt } from "@/i18n/fmt";
 import { dayValue, filtersToQuery, parseResultFilters, singleDay } from "@/lib/result-table";
@@ -78,6 +81,8 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
   const progress = new Map(rows.map((r) => [r.attempt.id, ai ? aiProgress(r.attempt, r.content) : null]));
   const running = [...progress.values()].filter((x) => x === "running").length;
   const waiting = [...progress.values()].filter((x) => x === "waiting").length;
+  // Marked results their students have not been sent yet (or that have changed since).
+  const mailIds = mailConfigured() ? rows.filter((r) => emailDue(r.attempt, r.content)).map((r) => r.attempt.id) : [];
   const narrowed = Boolean(filters.testId || filters.group || filters.from || filters.to);
   const groupSelect = (id: string) =>
     groups.length > 0 && (
@@ -230,8 +235,8 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
           </Link>
         </p>
       )}
-      {(askIds.length > 0 || running + waiting > 0) && (
-        <div className="mb-5 flex flex-wrap items-center gap-3">
+      {(askIds.length > 0 || running + waiting > 0 || mailConfigured()) && (
+        <div className="mb-5 flex flex-wrap items-center gap-3 empty:hidden">
           {askIds.length > 0 && (
             <AiCheckButton
               attemptIds={askIds}
@@ -241,6 +246,18 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
                 confirmLabel: t.aiCheckStart,
                 cancelLabel: m.common.cancel,
               }}
+            />
+          )}
+          {mailConfigured() && (
+            <EmailButton
+              attemptIds={mailIds}
+              label={fmt(m.email.sendList, { n: mailIds.length })}
+              confirm={{
+                message: fmt(m.email.confirmList, { n: mailIds.length }),
+                confirmLabel: m.email.send,
+                cancelLabel: m.common.cancel,
+              }}
+              t={m.email}
             />
           )}
           {running + waiting > 0 && (
@@ -300,9 +317,20 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {rows.map(({ attempt: a, testTitle, content, studentName, studentLogin, studentGroup }) => (
+              {rows.map(({ attempt: a, testTitle, content, studentName, studentLogin, studentGroup, photoAt }) => (
                 <tr key={a.id} className="hover:bg-slate-50/60">
                   <td className={ui.td}>
+                    {photoAt && (
+                      // eslint-disable-next-line @next/next/no-img-element -- private, served by our own route
+                      <img
+                        src={`/api/photos/${a.id}`}
+                        alt={fmt(m.examPhoto.alt, { name: studentName })}
+                        loading="lazy"
+                        width={64}
+                        height={48}
+                        className="float-left mr-3 h-12 w-16 rounded-md bg-slate-100 object-cover"
+                      />
+                    )}
                     <p className="font-medium text-slate-900">{studentName}</p>
                     <p className="text-xs text-slate-500">
                       {studentLogin}
@@ -321,6 +349,9 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
                       <StatusBadge status={a.status} labels={m.common.statuses} />
                       <AiState attempt={a} progress={progress.get(a.id) ?? null} t={t} markedAt={formatDate} />
                     </span>
+                    {a.emailed && (
+                      <span className="mt-1 block text-xs text-slate-500">{fmt(m.email.sentAt, { date: formatDate(new Date(a.emailed.at)) })}</span>
+                    )}
                   </td>
                   <td className={cx(ui.td, "text-right whitespace-nowrap")}>
                     <Link href={`/admin/attempts/${a.id}`} className="font-medium text-indigo-600 hover:text-indigo-500">

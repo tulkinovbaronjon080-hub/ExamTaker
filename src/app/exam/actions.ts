@@ -4,11 +4,12 @@ import { and, count, eq, sql } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
-import { attempts, type SectionKey, SECTIONS, tests, users } from "@/db/schema";
+import { attemptPhotos, attempts, type SectionKey, SECTIONS, tests, users } from "@/db/schema";
 import { fmt } from "@/i18n";
 import { dateFormatter, getLocale, getMessages } from "@/i18n/server";
 import { scheduleAiGrading } from "@/lib/ai-grading";
-import { availability, codeMatches } from "@/lib/exam-rules";
+import { photoMissing } from "@/lib/exam-photo";
+import { availability, codeMatches, photoFromDataUrl } from "@/lib/exam-rules";
 import {
   advanceSection,
   availableSections,
@@ -24,7 +25,7 @@ async function ownAttempt(attemptId: number) {
   const user = await requireUser();
   const row = await loadAttemptWithTest(attemptId);
   if (!row || row.attempt.userId !== user.id) throw new Error("Attempt not found");
-  return row;
+  return { ...row, user };
 }
 
 function isSection(value: unknown): value is SectionKey {
@@ -76,9 +77,23 @@ export async function startAttempt(_prev: StartState, formData: FormData): Promi
   redirect(`/exam/${created.id}`);
 }
 
+/** The photo taken before the first section, for tests that ask for one. */
+export async function savePhoto(attemptId: number, dataUrl: string): Promise<{ ok: boolean }> {
+  const { attempt, test, user } = await ownAttempt(attemptId);
+  const jpeg = photoFromDataUrl(dataUrl);
+  if (!jpeg) return { ok: false };
+  if (await photoMissing(attempt, test, user.role)) {
+    await db.insert(attemptPhotos).values({ attemptId, jpeg, takenAt: new Date() }).onConflictDoNothing();
+  }
+  refresh();
+  return { ok: true };
+}
+
 /** The candidate pressed "Start" on a section's instruction screen: the clock starts now. */
 export async function beginSection(attemptId: number, section: SectionKey) {
-  const { attempt } = await ownAttempt(attemptId);
+  const { attempt, test, user } = await ownAttempt(attemptId);
+  // The page shows the camera step first; this stops a request that skips it.
+  if (await photoMissing(attempt, test, user.role)) return refresh();
   if (attempt.status === "in_progress" && attempt.currentSection === section && !attempt.sectionStartedAt) {
     await db
       .update(attempts)

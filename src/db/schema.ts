@@ -65,6 +65,8 @@ export const tests = sqliteTable("tests", {
   groups: text("groups", { mode: "json" }).$type<string[]>(),
   /** Multiple-choice options appear in a different order for each student. */
   shuffleOptions: integer("shuffle_options", { mode: "boolean" }),
+  /** Students must take a photo of themselves with the camera before the first section (null = no). */
+  requirePhoto: integer("require_photo", { mode: "boolean" }),
   createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
@@ -152,6 +154,20 @@ export const attempts = sqliteTable("attempts", {
   lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }),
   /** A teacher allowed another try: this attempt no longer counts towards the test's limit. */
   retakeAllowed: integer("retake_allowed", { mode: "boolean" }),
+  /** The result was sent to the student's email: when, and the result it said (it may have changed since). */
+  emailed: text("emailed", { mode: "json" }).$type<{ at: number; result: number | null }>(),
+});
+
+/**
+ * The photo a student takes before the exam, as a base64 JPEG. In the database, not in Blob storage: that store
+ * is public and these are people's faces. Its own table, so lists of attempts do not load the pictures.
+ */
+export const attemptPhotos = sqliteTable("attempt_photos", {
+  attemptId: integer("attempt_id")
+    .primaryKey()
+    .references(() => attempts.id, { onDelete: "cascade" }),
+  jpeg: text("jpeg").notNull(),
+  takenAt: integer("taken_at", { mode: "timestamp_ms" }).notNull(),
 });
 
 export type User = typeof users.$inferSelect;

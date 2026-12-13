@@ -38,6 +38,7 @@ const attempt = (over: Partial<Attempt> = {}): Attempt => ({
   leftCount: null,
   lastSeenAt: null,
   retakeAllowed: null,
+  emailed: null,
   ...over,
 });
 const row = (a: Attempt): ResultRow => ({ attempt: a, studentName: "Ali Valiyev", studentLogin: "U2210345", studentGroup: "101" });

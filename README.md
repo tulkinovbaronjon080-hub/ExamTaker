@@ -139,6 +139,31 @@ the length of the text; a **Punctuation** criterion gets full points instead of 
   do not allow the API in apps likely to be used by people under 18. Names and student
   IDs are not sent, but a student may write personal details in the text itself.
 
+## Photo before the exam
+
+With **Photo with the camera at the start** ticked in a test's rules (on for new tests), a student must take one
+photo of themselves before the first section. Without a working camera the test cannot be started; to let someone
+in, untick the rule and have them reload the page. Staff see the photo in Submissions. Photos are kept in the
+database (never in the public Blob store) and are deleted with the submission. Browsers allow the camera only on
+`https://` or `http://localhost`.
+
+## Results by email
+
+Submissions has a **Send by email** button: it sends every marked result in the list that has not been sent yet,
+or has changed since, to `<student ID>@npuu.uz`. The correct answers are included only when the test shows them.
+It appears once the mail account is set (locally in `.env.local`, on Vercel under **Settings → Environment
+Variables**, then redeploy):
+
+```
+SMTP_USER=exam@npuu.uz
+SMTP_PASS=<app password>
+```
+
+For a Google account, turn on 2-Step Verification and create the app password at
+<https://myaccount.google.com/apppasswords>. Optional: `SMTP_HOST` (default `smtp.gmail.com`), `SMTP_PORT`
+(default 465) and `STUDENT_EMAIL_DOMAIN` (default `npuu.uz`). Google limits how many messages an account may send
+a day; when it is reached, the button says so and the rest can be sent the next day.
+
 ## How it works
 
 - **Exam flow:** sections run Listening → Reading → Writing. Each starts with an

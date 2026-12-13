@@ -31,6 +31,7 @@ const attempt = (over: Partial<Attempt>): Attempt => ({
   leftCount: null,
   lastSeenAt: null,
   retakeAllowed: null,
+  emailed: null,
   ...over,
 });
 

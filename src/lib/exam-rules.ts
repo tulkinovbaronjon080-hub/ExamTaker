@@ -74,6 +74,21 @@ export function codeMatches(expected: string | null, given: string): boolean {
 }
 
 /* ------------------------------------------------------------------ */
+/* The photo taken before the exam                                      */
+/* ------------------------------------------------------------------ */
+
+const PHOTO_PREFIX = "data:image/jpeg;base64,";
+const MAX_PHOTO_CHARS = 600_000; // about 450 KB; the page sends 50–100 KB
+
+/** The base64 part of a photo sent by the exam page, or null when it is not a JPEG of a sensible size. */
+export function photoFromDataUrl(value: unknown): string | null {
+  if (typeof value !== "string" || !value.startsWith(PHOTO_PREFIX) || value.length > MAX_PHOTO_CHARS) return null;
+  const base64 = value.slice(PHOTO_PREFIX.length);
+  // Every JPEG starts with the bytes FF D8 FF, which is "/9j/" in base64.
+  return /^\/9j\/[A-Za-z0-9+/]{1000,}={0,2}$/.test(base64) ? base64 : null;
+}
+
+/* ------------------------------------------------------------------ */
 /* Shuffled multiple-choice options                                     */
 /* ------------------------------------------------------------------ */
 

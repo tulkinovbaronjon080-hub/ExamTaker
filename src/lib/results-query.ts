@@ -1,7 +1,7 @@
 import "server-only";
 import { and, desc, eq, gte, lte, type SQL } from "drizzle-orm";
 import { db } from "@/db";
-import { attempts, tests, users } from "@/db/schema";
+import { attemptPhotos, attempts, tests, users } from "@/db/schema";
 import type { ResultFilters } from "./result-table";
 
 /** Submissions matching the filters, newest first, with their test and student. */
@@ -23,10 +23,12 @@ export async function findResults(f: ResultFilters, limit?: number) {
       studentName: users.name,
       studentLogin: users.login,
       studentGroup: users.groupName,
+      photoAt: attemptPhotos.takenAt,
     })
     .from(attempts)
     .innerJoin(tests, eq(attempts.testId, tests.id))
     .innerJoin(users, eq(attempts.userId, users.id))
+    .leftJoin(attemptPhotos, eq(attemptPhotos.attemptId, attempts.id))
     .where(and(...where))
     .orderBy(desc(attempts.startedAt));
   return limit ? query.limit(limit) : query;

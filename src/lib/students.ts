@@ -16,6 +16,11 @@ export function normalizeLogin(raw: string): string {
 /** A student ID after normalizeLogin: letters, digits and dashes, 3–30 characters, at least one digit. */
 export const STUDENT_ID = /^(?=.*\d)[A-Z0-9][A-Z0-9-]{2,29}$/;
 
+/** Where a student's results are sent: their ID at the university's domain ("260188" → 260188@npuu.uz). */
+export function studentEmail(login: string, domain: string): string {
+  return isEmailLogin(login) ? login : `${login.toLowerCase()}@${domain}`;
+}
+
 export type StudentLine = { studentId: string; name: string };
 export type StudentListError = { line: number; text: string };
 

@@ -43,6 +43,7 @@ export default async function EditTestPage({ params }: PageProps<"/admin/tests/[
             accessCode: test.accessCode ?? "",
             groups: (test.groups ?? []).join(", "),
             shuffleOptions: test.shuffleOptions ?? false,
+            requirePhoto: test.requirePhoto ?? false,
           },
           id: test.id,
           title: test.title,

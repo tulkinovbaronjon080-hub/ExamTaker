@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { ExamShell } from "@/components/exam/ExamShell";
+import { PhotoGate } from "@/components/exam/PhotoGate";
 import type { ExamProps } from "@/components/exam/types";
 import { availableSections, loadAttemptWithTest, SECTION_PREFIX, sectionDeadline, serverNow, syncExpiredSections } from "@/lib/attempts";
 import { getLocale, getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
+import { photoMissing } from "@/lib/exam-photo";
 import { optionOrder } from "@/lib/exam-rules";
 import { groupsOf, QUESTION_SECTIONS, type QuestionSectionKey, stripAnswers } from "@/lib/test-schema";
 
@@ -24,6 +26,10 @@ export default async function ExamPage({ params }: PageProps<"/exam/[attemptId]"
   const attempt = await syncExpiredSections(row.attempt, content);
   if (attempt.status !== "in_progress" || !attempt.currentSection) {
     redirect(`/student/results/${attempt.id}`);
+  }
+
+  if (await photoMissing(attempt, row.test, user.role)) {
+    return <PhotoGate attemptId={attempt.id} testTitle={row.test.title} candidate={user.name} t={(await getMessages()).examPhoto} />;
   }
 
   const section = attempt.currentSection;

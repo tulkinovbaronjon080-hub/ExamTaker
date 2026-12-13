@@ -32,6 +32,7 @@ export default async function StudentDashboard() {
         opensAt: tests.opensAt,
         closesAt: tests.closesAt,
         accessCode: tests.accessCode,
+        requirePhoto: tests.requirePhoto,
         groups: tests.groups,
       })
       .from(tests)
@@ -143,6 +144,7 @@ export default async function StudentDashboard() {
                     {rule.state === "open" && rule.max != null && rule.max > 1 && fmt(t.attemptsLeft, { n: rule.max - rule.used })}
                   </p>
                 )}
+                {test.requirePhoto && resumeId == null && !blockedReason(rule) && <p className="mt-4 text-sm text-slate-600">{t.needsCamera}</p>}
                 <div className="mt-auto">
                   <StartTestForm
                     testId={test.id}

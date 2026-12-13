@@ -37,10 +37,11 @@ type Rules = {
   /** "101, 102" ("" = every student). */
   groups: string;
   shuffleOptions: boolean;
+  requirePhoto: boolean;
 };
 
-/** A new test: one attempt per student, open to everyone, no dates or code. */
-const NEW_RULES: Rules = { maxAttempts: "1", opensAt: "", closesAt: "", accessCode: "", groups: "", shuffleOptions: false };
+/** A new test: one attempt per student, open to everyone, no dates or code; a photo before the start. */
+const NEW_RULES: Rules = { maxAttempts: "1", opensAt: "", closesAt: "", accessCode: "", groups: "", shuffleOptions: false, requirePhoto: true };
 
 /** A code that is easy to read out in a room (no 0/O or 1/I). */
 function randomCode(): string {
@@ -750,6 +751,19 @@ export function TestEditor({
             <span>
               <span className="font-medium text-slate-900">{t.shuffleOptions}</span>
               <span className="block text-xs text-slate-500">{t.shuffleOptionsHelp}</span>
+            </span>
+          </label>
+          <label className="flex items-start gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              name="requirePhoto"
+              checked={rules.requirePhoto}
+              onChange={(e) => setRule("requirePhoto", e.target.checked)}
+              className="mt-0.5 size-4 accent-indigo-600"
+            />
+            <span>
+              <span className="font-medium text-slate-900">{t.requirePhoto}</span>
+              <span className="block text-xs text-slate-500">{t.requirePhotoHelp}</span>
             </span>
           </label>
         </section>

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { AnswerReview, ScoreCards, ScoreStrip, SpeakingReview, WritingReview } from "@/components/results";
 import { BackLink, PageHeader, StatusBadge } from "@/components/ui";
 import { db } from "@/db";
-import { attempts, users } from "@/db/schema";
+import { attemptPhotos, attempts, users } from "@/db/schema";
 import { fmt } from "@/i18n";
 import { dateFormatter, getMessages } from "@/i18n/server";
 import { loadAttemptWithTest } from "@/lib/attempts";
@@ -14,10 +14,16 @@ import { requireUser } from "@/lib/auth";
 import { usesPoints, markSection, marksAreCurrent, writingRubric } from "@/lib/scoring";
 import { QUESTION_SECTIONS } from "@/lib/test-schema";
 import { AutoRefresh } from "@/components/AutoRefresh";
+import { mailConfigured } from "@/lib/mailer";
+import { canEmail } from "@/lib/result-email";
 import { AiCheckButton } from "../AiCheckButton";
+import { EmailButton } from "../EmailButton";
 import { DeleteAttemptButton, GradeForm, RetakeButton } from "./GradeForm";
 
 export const metadata: Metadata = { title: "Submission" };
+
+/** Time for an email to go out (see EmailButton). */
+export const maxDuration = 60;
 
 export default async function AttemptPage({ params }: PageProps<"/admin/attempts/[attemptId]">) {
   const [, msg, formatDate] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), dateFormatter()]);
@@ -26,8 +32,9 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
   const row = await loadAttemptWithTest(Number(attemptId));
   if (!row) notFound();
   const { attempt, test } = row;
-  const [[student], [others]] = await Promise.all([
-    db.select({ name: users.name, login: users.login }).from(users).where(eq(users.id, attempt.userId)),
+  const [[student], [photo], [others]] = await Promise.all([
+    db.select({ name: users.name, login: users.login, role: users.role }).from(users).where(eq(users.id, attempt.userId)),
+    db.select({ takenAt: attemptPhotos.takenAt }).from(attemptPhotos).where(eq(attemptPhotos.attemptId, attempt.id)),
     db
       .select({ n: count() })
       .from(attempts)
@@ -80,6 +87,19 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
           )}
         </div>
       )}
+      {photo && (
+        <figure className="mb-6 flex flex-wrap items-end gap-4">
+          {/* eslint-disable-next-line @next/next/no-img-element -- private, served by our own route */}
+          <img
+            src={`/api/photos/${attempt.id}`}
+            alt={fmt(msg.examPhoto.alt, { name: student?.name ?? t.studentFallback })}
+            width={320}
+            height={240}
+            className="aspect-[4/3] w-60 rounded-xl bg-slate-100 object-cover ring-1 ring-slate-200"
+          />
+          <figcaption className="text-sm text-slate-600">{fmt(msg.examPhoto.takenAt, { date: formatDate(photo.takenAt) })}</figcaption>
+        </figure>
+      )}
       {/* Phones: one compact line of scores, so the essay and the marking form come first. */}
       <div className="sm:hidden">
         <ScoreStrip attempt={attempt} content={test.content} />
@@ -122,6 +142,24 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
               label={attempt.feedback.ai?.status === "done" ? t.aiCheckAgain : t.aiCheck}
               className="mb-4 w-full"
             />
+          )}
+          {mailConfigured() && student?.role === "student" && canEmail(attempt, test.content) && (
+            <div className="mb-4 space-y-2">
+              <EmailButton
+                attemptIds={[attempt.id]}
+                label={attempt.emailed ? msg.email.sendAgain : msg.email.sendOne}
+                confirm={{
+                  message: fmt(msg.email.confirmOne, { name: student.name }),
+                  confirmLabel: msg.email.send,
+                  cancelLabel: msg.common.cancel,
+                }}
+                t={msg.email}
+                className="w-full"
+              />
+              {attempt.emailed && (
+                <p className="text-xs text-slate-600">{fmt(msg.email.sentAt, { date: formatDate(new Date(attempt.emailed.at)) })}</p>
+              )}
+            </div>
           )}
           {attempt.status === "in_progress" ? (
             <p className="rounded-xl bg-indigo-50 px-4 py-3 text-sm text-indigo-800 ring-1 ring-indigo-200">

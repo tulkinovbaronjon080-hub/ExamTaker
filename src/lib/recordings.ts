@@ -1,4 +1,7 @@
 import "server-only";
+import { inArray } from "drizzle-orm";
+import { db } from "@/db";
+import { attemptPhotos } from "@/db/schema";
 import { deleteFiles, listFiles } from "./storage";
 
 /** Students' speaking recordings. Private: served only to the student and to staff (see ./storage.ts). */
@@ -24,8 +27,10 @@ export function extensionFor(mime: string): string | null {
   return null;
 }
 
-/** Delete every recording that belongs to the given attempts (after they are deleted). */
+/** Delete every recording and photo that belongs to the given attempts (after they are deleted). */
 export async function removeRecordings(attemptIds: number[]): Promise<void> {
+  if (attemptIds.length === 0) return;
+  await db.delete(attemptPhotos).where(inArray(attemptPhotos.attemptId, attemptIds));
   for (const id of new Set(attemptIds)) {
     // "a12-" matches attempt 12 only (never a120-…); the name check keeps anything unexpected.
     const files = (await listFiles("recordings", `a${id}-`)).filter((f) => Number(RECORDING_NAME.exec(f)?.[1]) === id);

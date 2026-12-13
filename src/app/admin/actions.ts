@@ -4,6 +4,7 @@ import { PASSWORD_MIN, TEMP_PASSWORD_MIN } from "@/lib/passwords";
 import bcrypt from "bcryptjs";
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { refresh, revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
@@ -15,7 +16,9 @@ import { getLocale, getMessages } from "@/i18n/server";
 import { queueAiCheck } from "@/lib/ai-grading";
 import { loadAttemptWithTest } from "@/lib/attempts";
 import { requireUser } from "@/lib/auth";
+import { addressOf, mailConfigured, mailStop, type MailStop, sendMail } from "@/lib/mailer";
 import { removeRecordings } from "@/lib/recordings";
+import { canEmail, resultEmail, resultOf } from "@/lib/result-email";
 import { isEmailLogin, normalizeLogin, parseStudentList, STUDENT_ID } from "@/lib/students";
 import { generalTotal, usesPoints, overallFor, writingBand, writingRubric } from "@/lib/scoring";
 import { testContentSchema } from "@/lib/test-schema";
@@ -36,6 +39,7 @@ export async function saveTest(_prev: SaveTestState, formData: FormData): Promis
   const published = formData.get("published") === "on";
   const showAnswers = formData.get("showAnswers") === "on";
   const shuffleOptions = formData.get("shuffleOptions") === "on";
+  const requirePhoto = formData.get("requirePhoto") === "on";
   const accessCode = String(formData.get("accessCode") ?? "").trim().slice(0, 40) || null;
   const groupList = parseGroups(String(formData.get("groups") ?? ""));
   const t = (await getMessages()).editor;
@@ -77,6 +81,7 @@ export async function saveTest(_prev: SaveTestState, formData: FormData): Promis
     published,
     showAnswers,
     shuffleOptions,
+    requirePhoto,
     maxAttempts,
     opensAt,
     closesAt,
@@ -119,6 +124,7 @@ export async function duplicateTest(testId: number) {
       published: false,
       showAnswers: test.showAnswers,
       shuffleOptions: test.shuffleOptions,
+      requirePhoto: test.requirePhoto,
       maxAttempts: test.maxAttempts,
       groups: test.groups,
       createdBy: user.id,
@@ -149,6 +155,47 @@ export async function requestAiCheck(attemptIds: number[]) {
   if (!ids.success) return;
   await queueAiCheck(ids.data, await getLocale());
   refresh();
+}
+
+export type EmailReport = { sent: number; failed: string[]; stop?: MailStop };
+
+/**
+ * Send these students their results. The button sends a long list a few at a time, so it can show how far it is
+ * and no request runs too long. `stop`: nothing more can be sent now (wrong password, daily limit).
+ */
+export async function emailResults(attemptIds: number[]): Promise<EmailReport> {
+  await staff();
+  const report: EmailReport = { sent: 0, failed: [] };
+  const ids = z.array(z.number().int().positive()).max(10).safeParse(attemptIds);
+  if (!ids.success || !mailConfigured()) return report;
+  const [m, h] = await Promise.all([getMessages(), headers()]);
+  const site = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
+  const rows = await db
+    .select({ attempt: attempts, test: tests, student: { name: users.name, login: users.login } })
+    .from(attempts)
+    .innerJoin(tests, eq(attempts.testId, tests.id))
+    .innerJoin(users, eq(attempts.userId, users.id))
+    .where(and(inArray(attempts.id, ids.data), eq(users.role, "student")));
+  for (const { attempt, test, student } of rows) {
+    if (!canEmail(attempt, test.content)) continue;
+    try {
+      const url = `${site}/student/results/${attempt.id}`;
+      await sendMail(addressOf(student.login), resultEmail({ attempt, test, studentName: student.name, url, m }));
+    } catch (e) {
+      // The code only: the full message holds the student's address.
+      console.error(`Result email for attempt ${attempt.id} failed: ${(e as { code?: string }).code ?? "-"} ${(e as { responseCode?: number }).responseCode ?? ""}`);
+      report.stop = mailStop(e) ?? undefined;
+      if (report.stop) return report;
+      report.failed.push(student.name);
+      continue;
+    }
+    report.sent++;
+    await db
+      .update(attempts)
+      .set({ emailed: { at: Date.now(), result: resultOf(attempt, test.content) } })
+      .where(eq(attempts.id, attempt.id));
+  }
+  return report;
 }
 
 export type GradeState = { ok?: boolean; error?: string };
