@@ -39,6 +39,33 @@ const withoutHints = (s: string) => s.replace(/\([^)]*\)/g, " ");
 const BLANK = /_{3,}|\.{3,}|…+/g;
 
 /**
+ * A question with several blanks whose key gives one piece per blank, "didn't / ordered": "/" does not mean "or" here,
+ * the student must write every piece. Null when the key has whole answers ("did arrive"), or spellings of one answer
+ * ("wasn't / was not").
+ */
+export function answerPieces(answers: string[], prompt: string): string[][] | null {
+  const blanks = prompt.match(BLANK)?.length ?? 0;
+  if (blanks < 2) return null;
+  const pieces = [...new Map(answers.map((a) => [wordsOf(a).join(" "), a] as const)).entries()].filter(([words]) => words);
+  // "didn't" is one written word: it cannot fill two blanks.
+  const onlyPart = pieces.some(([, a]) => (a.match(/[\p{L}\p{N}'‘’`´ʻʼ′]+/gu)?.length ?? 0) < blanks);
+  return pieces.length === blanks && onlyPart ? pieces.map(([words]) => words.split(" ")) : null;
+}
+
+/** Every piece is there, in any order (a key may list them the other way round), each in its own place. */
+function hasPieces(said: string[], pieces: string[][]): boolean {
+  const left: (string | null)[] = [...said];
+  return [...pieces]
+    .sort((a, b) => b.length - a.length)
+    .every((piece) => {
+      const at = left.findIndex((_, i) => piece.every((w, j) => left[i + j] === w) && (piece.includes("not") || left[i + piece.length] !== "not"));
+      if (at < 0) return false;
+      left.fill(null, at, at + piece.length);
+      return true;
+    });
+}
+
+/**
  * A student who wrote a sentence where only the missing words were asked for: right when the asked words are in it
  * ("My cousins lived in France" for "lived"). Not when it turns the meaning round ("did not live"), puts the verb
  * from the brackets before the answer ("live lived"), or the words only come from the question itself.
@@ -50,6 +77,9 @@ export function answerInSentence(given: string, answers: string[], prompt: strin
   const blanks = prompt.match(BLANK)?.length ?? 0;
   const hints = [...prompt.matchAll(/\(([^)]*)\)/g)].map((m) => wordsOf(m[1]).filter((w) => w !== "not")).filter((h) => h.length === 1);
   const starts = (words: string[], asked: string[]) => words.flatMap((_, i) => (asked.every((w, j) => words[i + j] === w) ? [i] : []));
+
+  const pieces = answerPieces(answers, prompt);
+  if (pieces) return hasPieces(said, pieces);
 
   // Several blanks share one answer ("What time ___ Tyler ___?" = "did arrive", also written "did / arrive"):
   // when the key has the whole answer, one half of it in a sentence is not enough.
@@ -95,10 +125,12 @@ export function markGroups(
       const norm = normalizeAnswer(given);
       const isCorrect =
         norm.length > 0 &&
-        (accepted.includes(norm) ||
-          (g.type === "gap" &&
-            (accepted.includes(norm.replace(/[\s-]/g, "")) ||
-              (sentences && answerInSentence(given, [q.answer].flat(), q.prompt)))));
+        (sentences && g.type === "gap" && answerPieces([q.answer].flat(), q.prompt)
+          ? answerInSentence(given, [q.answer].flat(), q.prompt) // one piece alone is not the answer
+          : accepted.includes(norm) ||
+            (g.type === "gap" &&
+              (accepted.includes(norm.replace(/[\s-]/g, "")) ||
+                (sentences && answerInSentence(given, [q.answer].flat(), q.prompt)))));
       out.push({
         n: q.n,
         key,

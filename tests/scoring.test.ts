@@ -245,3 +245,35 @@ describe("small helpers", () => {
     expect(countWords("   ")).toBe(0);
   });
 });
+
+describe("a key with one piece per blank", () => {
+  const order = "I....... cook yesterday, I ........ from the cafe nearby. (not do, order)";
+  const born = "He ...... born in Argentina, he ...... born in Hungary. (be not, be)";
+  const mark = (prompt: string, answer: string[], given: string, sentences = true) =>
+    markGroups("G", [{ type: "gap", questions: [{ n: 1, prompt, answer }] } as never], { G1: given }, sentences)[0].isCorrect;
+
+  it.each(["did not, ordered", "didn't ordered", "didn't / ordered", "didn't cook, ordered", "I didn't cook yesterday, I ordered from the cafe nearby."])(
+    "accepts %s",
+    (given) => {
+      expect(mark(order, ["didn't", "ordered"], given)).toBe(true);
+      expect(mark(order, ["didn't", "did not", "ordered"], given)).toBe(true);
+    },
+  );
+  it.each(["didn't", "ordered", "didn't, order", "I didn't cook yesterday, I order from the cafe", "don't, ordered", "did, ordered"])("refuses %s", (given) =>
+    expect(mark(order, ["didn't", "ordered"], given)).toBe(false),
+  );
+
+  it("does not mind a key that lists the pieces the other way round", () => {
+    for (const given of ["wasn't, was", "was not / was", "He wasn't born in Argentina, he was born in Hungary"])
+      expect(mark(born, ["was", "wasn't"], given)).toBe(true);
+    for (const given of ["was", "wasn't", "was, was", "wasn't, wasn't"]) expect(mark(born, ["was", "wasn't"], given)).toBe(false);
+  });
+
+  it("leaves other keys alone: whole answers, spellings of one answer, one blank, other sections", () => {
+    const time = "What time ___ Tyler ___ (arrive)?";
+    expect(mark(time, ["did arrive", "did...arrive", "did", "arrive"], "What time did Tyler arrive")).toBe(true);
+    expect(mark("They ___ ___ there.", ["weren't", "were not"], "weren't")).toBe(true);
+    expect(mark("I ___ (not see) it.", ["didn't see", "did not see"], "did not see")).toBe(true);
+    expect(mark(order, ["didn't", "ordered"], "ordered", false)).toBe(true);
+  });
+});

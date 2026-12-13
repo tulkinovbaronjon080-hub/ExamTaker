@@ -8,7 +8,7 @@ import { eq, ne, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/libsql";
 import { databaseConfig } from "../src/db/connection";
 import { attempts, tests } from "../src/db/schema";
-import { autoPoints, generalTotal, markSection, usesPoints } from "../src/lib/scoring";
+import { answerPieces, autoPoints, generalTotal, markSection, usesPoints } from "../src/lib/scoring";
 import { groupsOf } from "../src/lib/test-schema";
 
 async function main() {
@@ -39,6 +39,14 @@ async function main() {
       count(`${line} <- ${said}`);
     }
     const grammar = autoPoints(content, answers).grammar!;
+    if (grammar < old) {
+      // Never lowered here: that is the teacher's decision. Counted, so they can make it.
+      count(`${title}: Grammar points above today's marking by ${Math.round((old - grammar) * 10) / 10} (left as they are)`);
+      for (const q of groups.flatMap((g) => (g.type === "gap" ? g.questions : []))) {
+        const m = marked.get(q.n)!;
+        if (!m.isCorrect && m.given.trim() && answerPieces([q.answer].flat(), q.prompt)) count(`${title}: above today's marking, only a part of ${q.n} written`);
+      }
+    }
     if (grammar <= old) continue;
     const { max } = generalTotal(content, {});
     // The sections' points were changed after this submission: its other points are on the old scale.
