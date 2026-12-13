@@ -661,6 +661,13 @@ export const uz: Messages = {
     aiNext: "Endi nimani mashq qilish kerak",
   },
 
+  notFound: {
+    title: "Bu sahifa ochilmaydi",
+    text: "Havola noto‘g‘ri yoki bu sahifa boshqa loginga tegishli. Saytning o‘zi ishlayapti.",
+    signedInAs: "Siz {name} sifatida kirgansiz.",
+    home: "Bosh sahifa",
+  },
+
   examHelp: {
     title: "Yo‘riqnoma (o‘zbek tilida)",
     listening: "Audio faqat bir marta eshittiriladi. Tinglab, savollarga javob bering: variantni belgilang yoki javobni yozing.",

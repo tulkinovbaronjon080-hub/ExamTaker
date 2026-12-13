@@ -21,7 +21,12 @@ export default async function ExamPage({ params }: PageProps<"/exam/[attemptId]"
   const user = await requireUser();
   const { attemptId } = await params;
   const row = await loadAttemptWithTest(Number(attemptId));
-  if (!row || row.attempt.userId !== user.id) notFound();
+  if (!row) notFound();
+  if (row.attempt.userId !== user.id) {
+    // Staff following a student's exam link get that submission; another student gets nothing.
+    if (user.role === "student") notFound();
+    redirect(`/admin/attempts/${row.attempt.id}`);
+  }
 
   const content = row.test.content;
   // If the candidate left while a section was running, close the sections whose time is over.

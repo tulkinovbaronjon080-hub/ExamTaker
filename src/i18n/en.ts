@@ -663,6 +663,14 @@ export const en = {
     aiNext: "Practise next",
   },
 
+  /** A wrong link, or a page of another login. */
+  notFound: {
+    title: "This page cannot be opened",
+    text: "The link is wrong, or the page belongs to another login. The site itself is working.",
+    signedInAs: "You are signed in as {name}.",
+    home: "Home page",
+  },
+
   /** Short help on the exam's instructions screen when the interface is not in English. */
   examHelp: {
     title: "",
