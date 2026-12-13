@@ -6,7 +6,7 @@ import { beginSection, finishSection, heartbeat, reportLeave, saveAnswers } from
 import { Icon } from "@/components/icons";
 import { countWords } from "@/lib/scoring";
 import { ListeningPlayer } from "./ListeningPlayer";
-import { OptionOrderContext, QuestionGroups } from "./QuestionGroups";
+import { OptionOrderContext, QuestionGroups, ShownNumbersContext, useShownNumber } from "./QuestionGroups";
 
 /** How often answers are saved while the student works. */
 const AUTOSAVE_MS = 10_000;
@@ -407,6 +407,7 @@ export function ExamShell(props: ExamProps) {
 
   /* ---------- render ---------- */
   return (
+    <ShownNumbersContext value={props.shownNumbers}>
     <OptionOrderContext value={props.optionOrder}>
     <div
       // The exam is in English whatever the interface language, so screen readers use an English voice here.
@@ -677,6 +678,7 @@ export function ExamShell(props: ExamProps) {
       )}
     </div>
     </OptionOrderContext>
+    </ShownNumbersContext>
   );
 }
 
@@ -1257,6 +1259,7 @@ function BottomNav({
   onQuestion: (n: number) => void;
   onStep: (dir: 1 | -1) => void;
 }) {
+  const shown = useShownNumber();
   return (
     <nav
       aria-label="Question navigation"
@@ -1285,7 +1288,7 @@ function BottomNav({
                         key={n}
                         type="button"
                         onClick={() => onQuestion(n)}
-                        aria-label={`Question ${n}${answered ? ", answered" : ""}${flagged.has(n) ? ", marked for review" : ""}`}
+                        aria-label={`Question ${shown(n)}${answered ? ", answered" : ""}${flagged.has(n) ? ", marked for review" : ""}`}
                         // 32 px squares, packed 4 px apart: the hit area grows up and down only (44 px), never into a neighbour.
                         className={`relative size-8 rounded-md border text-sm font-semibold tabular-nums transition before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[''] active:scale-95 motion-reduce:active:scale-100 ${
                           answered
@@ -1295,7 +1298,7 @@ function BottomNav({
                           flagged.has(n) ? "rounded-full" : ""
                         }`}
                       >
-                        {n}
+                        {shown(n)}
                         {flagged.has(n) && (
                           <span className="absolute -top-1 -right-1 size-2.5 rounded-full border border-exam-panel bg-exam-flag" />
                         )}
@@ -1361,6 +1364,7 @@ function ConfirmFinish({
   onConfirm: () => void;
   onGoTo: (n: number) => void;
 }) {
+  const shown = useShownNumber();
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   // The clock re-renders this dialog twice a second; keep the latest handler without re-running the effect.
@@ -1435,7 +1439,7 @@ function ConfirmFinish({
                         onClick={() => { onCancel(); onGoTo(n); }}
                         className="font-semibold text-exam-accent underline underline-offset-2"
                       >
-                        Q{n}
+                        Q{shown(n)}
                       </button>
                     </span>
                   ))})

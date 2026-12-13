@@ -12,6 +12,7 @@ import {
   taskBand,
   markedRubric,
 } from "@/lib/scoring";
+import { asSeen } from "@/lib/question-order";
 import type { TestContent } from "@/lib/test-schema";
 import { fmt } from "@/i18n";
 import { getMessages } from "@/i18n/server";
@@ -191,7 +192,22 @@ export async function ScoreCells({ attempt, content }: { attempt: Attempt; conte
   );
 }
 
-export async function AnswerReview({ title, marked }: { title: string; marked: MarkedQuestion[] }) {
+/**
+ * A section's answers. With `seen` (the questions were shuffled): students get the numbers and the order they saw,
+ * staff the test's own, with the student's number beside it.
+ */
+export async function AnswerReview({
+  title,
+  marked: inTest,
+  seen = null,
+  staff = false,
+}: {
+  title: string;
+  marked: MarkedQuestion[];
+  seen?: Record<number, number> | null;
+  staff?: boolean;
+}) {
+  const marked = seen && !staff ? asSeen(inTest, seen) : inTest;
   const msg = await getMessages();
   const t = msg.results;
   const correct = marked.filter((m) => m.isCorrect).length;
@@ -216,7 +232,10 @@ export async function AnswerReview({ title, marked }: { title: string; marked: M
             <tbody className="divide-y divide-slate-100">
               {col.map((m) => (
                 <tr key={m.key}>
-                  <td className={cx(ui.td, "font-semibold")}>{m.n}</td>
+                  <td className={cx(ui.td, "font-semibold")}>
+                    {m.n}
+                    {staff && seen && <span className="block text-xs font-normal whitespace-nowrap text-slate-500">{fmt(t.seenAs, { n: seen[m.n] ?? m.n })}</span>}
+                  </td>
                   <td className={ui.td}>
                     {/* Shape and words as well as colour: a tick or a cross, and "correct" / "incorrect" for screen readers. */}
                     <span className={cx("inline-flex items-center gap-1.5", m.isCorrect ? "text-emerald-700" : "text-red-700")}>

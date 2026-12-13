@@ -74,7 +74,7 @@ export async function startAttempt(_prev: StartState, formData: FormData): Promi
 
   const [created] = await db
     .insert(attempts)
-    .values({ testId, userId: user.id, currentSection: availableSections(test.content)[0] })
+    .values({ testId, userId: user.id, currentSection: availableSections(test.content)[0], shuffleQuestions: test.shuffleQuestions })
     .returning({ id: attempts.id });
   redirect(`/exam/${created.id}`);
 }

@@ -43,6 +43,13 @@
       "when": 1797169329418,
       "tag": "0005_test_bin",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797172813153,
+      "tag": "0006_shuffle_questions",
+      "breakpoints": true
     }
   ]
 }

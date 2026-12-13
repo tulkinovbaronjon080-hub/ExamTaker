@@ -22,6 +22,14 @@ const letter = (i: number) => String.fromCharCode(65 + i);
  */
 export const OptionOrderContext = createContext<Record<string, number[]> | undefined>(undefined);
 
+/** The numbers to show when the questions are shuffled; everything else (ids, answers) keeps the test's own number. */
+export const ShownNumbersContext = createContext<Record<number, number> | undefined>(undefined);
+
+export function useShownNumber(): (n: number) => number {
+  const numbers = useContext(ShownNumbersContext);
+  return (n) => numbers?.[n] ?? n;
+}
+
 function rangeLabel(group: PublicGroup) {
   const ns = group.questions.map((q) => q.n);
   const min = Math.min(...ns);
@@ -49,6 +57,7 @@ export function QuestionGroups(props: Props) {
 
 function GroupBody({ group, ...p }: Props & { group: PublicGroup }) {
   const shuffled = useContext(OptionOrderContext);
+  const shown = useShownNumber();
   switch (group.type) {
     case "gap":
       return (
@@ -140,9 +149,9 @@ function GroupBody({ group, ...p }: Props & { group: PublicGroup }) {
                       value={p.answers[key] ?? ""}
                       onChange={(e) => p.onAnswer(key, e.target.value)}
                       className="min-w-24 rounded-md border border-exam-border bg-exam-panel px-2 py-1.5 font-semibold focus:outline-2 focus:outline-exam-accent"
-                      aria-label={`Question ${q.n}`}
+                      aria-label={`Question ${shown(q.n)}`}
                     >
-                      <option value="">{q.n}</option>
+                      <option value="">{shown(q.n)}</option>
                       {group.options.map((o) => (
                         <option key={o.key} value={o.key}>
                           {o.key}
@@ -198,6 +207,7 @@ function QuestionShell({
   children: React.ReactNode;
 } & Pick<Props, "flagged" | "onToggleFlag" | "onFocusQuestion">) {
   const isFlagged = flagged.has(n);
+  const shown = useShownNumber()(n);
   return (
     <li
       id={`q-${n}`}
@@ -207,7 +217,7 @@ function QuestionShell({
       }`}
     >
       <span className="mt-0.5 inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md border border-exam-border px-1.5 text-sm font-bold">
-        {n}
+        {shown}
       </span>
       <div className="min-w-0 flex-1">{children}</div>
       {/* Always visible (touch screens have no hover), quiet until used; a 44 px target. */}
@@ -215,7 +225,7 @@ function QuestionShell({
         type="button"
         onClick={() => onToggleFlag(n)}
         aria-pressed={isFlagged}
-        aria-label={isFlagged ? `Question ${n}: remove review mark` : `Question ${n}: mark for review`}
+        aria-label={isFlagged ? `Question ${shown}: remove review mark` : `Question ${shown}: mark for review`}
         title={isFlagged ? "Remove review mark" : "Mark for review"}
         className={`-my-2 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition ${
           isFlagged
@@ -243,8 +253,9 @@ function ChoiceList({
   value: string;
   onChange: (v: string) => void;
 }) {
+  const shown = useShownNumber()(n);
   return (
-    <div role="radiogroup" aria-label={`Question ${n}`} className="space-y-1.5">
+    <div role="radiogroup" aria-label={`Question ${shown}`} className="space-y-1.5">
       {choices.map((c, i) => {
         const checked = value === c.value;
         return (
@@ -285,6 +296,7 @@ function GapPrompt({
   value: string;
   onChange: (v: string) => void;
 }) {
+  const shown = useShownNumber()(n);
   const parts = prompt.split("___");
   // Several blanks in one question ("What time ___ Tyler ___ (arrive)?") share one answer box.
   // No blank at all = a whole answer, e.g. a sentence to write → a wide box on its own line.
@@ -295,8 +307,8 @@ function GapPrompt({
       data-q={n}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      placeholder={String(n)}
-      aria-label={`Question ${n}`}
+      placeholder={String(shown)}
+      aria-label={`Question ${shown}`}
       autoComplete="off"
       autoCorrect="off"
       autoCapitalize="off"

@@ -9,7 +9,8 @@ import { getLocale, getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { photoMissing } from "@/lib/exam-photo";
 import { optionOrder } from "@/lib/exam-rules";
-import { groupsOf, QUESTION_SECTIONS, type QuestionSectionKey, stripAnswers } from "@/lib/test-schema";
+import { shownNumbers, shuffleGroup } from "@/lib/question-order";
+import { groupsOf, QUESTION_SECTIONS, type QuestionGroup, type QuestionSectionKey, stripAnswers } from "@/lib/test-schema";
 
 // The browser must not offer to translate the exam.
 export const metadata: Metadata = { title: "Exam", other: { google: "notranslate" } };
@@ -78,9 +79,11 @@ export default async function ExamPage({ params }: PageProps<"/exam/[attemptId]"
   }
 
   if ((section === "grammar" || section === "vocabulary" || section === "mcq") && content[section]) {
+    const own = (g: QuestionGroup) => (attempt.shuffleQuestions ? shuffleGroup(attempt.id, prefix, g) : g);
     props.questions = {
-      parts: content[section].parts.map((p, i) => ({ title: p.title || `Part ${i + 1}`, groups: stripAnswers(p.groups) })),
+      parts: content[section].parts.map((p, i) => ({ title: p.title || `Part ${i + 1}`, groups: stripAnswers(p.groups.map(own)) })),
     };
+    props.shownNumbers = shownNumbers(content, section, attempt) ?? undefined;
   }
 
   if (section === "listening" && content.listening) {

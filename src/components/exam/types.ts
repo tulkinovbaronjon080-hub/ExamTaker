@@ -63,6 +63,8 @@ export type ExamProps = {
    * Only when the test shuffles options; the stored answer is still the original letter.
    */
   optionOrder?: Record<string, number[]>;
+  /** When the questions are in this student's own order: the number to show for each, by the test's own number. */
+  shownNumbers?: Record<number, number>;
   /** Times the student has already left the exam page in this attempt. */
   leftCount?: number;
   /** "ielts", or a course test: "general" (General English) or "academic" (Academic English). */

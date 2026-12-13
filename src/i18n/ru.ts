@@ -251,6 +251,8 @@ export const ru: Messages = {
     groupsHelp: "Тест видят только студенты этих групп. Пусто = все студенты.",
     shuffleOptions: "Перемешивать варианты ответов",
     shuffleOptionsHelp: "Каждый студент видит варианты в вопросах с выбором в своём порядке и без букв — соседи не смогут сверить ответы.",
+    shuffleQuestions: "Перемешивать вопросы",
+    shuffleQuestionsHelp: "Каждый студент видит вопросы Grammar, Vocabulary и Multiple Choice в своём порядке внутри группы. Не включайте, если вопросы группы составляют один текст. Действует на попытки, начатые после сохранения.",
     requirePhoto: "Фото с камеры в начале",
     requirePhotoHelp: "Перед первым разделом студент фотографирует себя; фото видят только сотрудники. Студент, у которого не работает камера, не сможет начать тест: тогда снимите эту отметку и попросите его обновить страницу.",
     cameraWatch: "Камера следит во время теста",
@@ -633,6 +635,8 @@ export const ru: Messages = {
     correctOf: "{c} / {t} верно",
     colAnswer: "Ответ",
     colCorrect: "Правильно",
+    /** Beside the test's own number, for staff: the number this student saw. */
+    seenAs: "у студента {n}",
     speakingRecordings: "Записи Speaking",
     answeredOf: "Отвечено: {r} / {t}",
     part: "Часть {n}",

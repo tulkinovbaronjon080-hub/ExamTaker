@@ -66,6 +66,8 @@ export const tests = sqliteTable("tests", {
   groups: text("groups", { mode: "json" }).$type<string[]>(),
   /** Multiple-choice options appear in a different order for each student. */
   shuffleOptions: integer("shuffle_options", { mode: "boolean" }),
+  /** Grammar, Vocabulary and Multiple Choice questions come in a different order for each student (null = no). */
+  shuffleQuestions: integer("shuffle_questions", { mode: "boolean" }),
   /** Students must take a photo of themselves with the camera before the first section (null = no). */
   requirePhoto: integer("require_photo", { mode: "boolean" }),
   /** With requirePhoto: the camera stays on and warns a student who looks away, has a phone, … (null = no). */
@@ -153,6 +155,8 @@ export const attempts = sqliteTable("attempts", {
   submittedAt: integer("submitted_at", { mode: "timestamp_ms" }),
   gradedBy: integer("graded_by").references(() => users.id, { onDelete: "set null" }),
   gradedAt: integer("graded_at", { mode: "timestamp_ms" }),
+  /** The test shuffled its questions when this attempt began (see lib/question-order.ts); fixed for good, like the results. */
+  shuffleQuestions: integer("shuffle_questions", { mode: "boolean" }),
   /** Times the student left the exam page (another tab or program) while a section was running. */
   leftCount: integer("left_count"),
   /** Warnings the camera check gave the student, by kind (see lib/camera-watch.ts). */

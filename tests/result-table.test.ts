@@ -35,6 +35,7 @@ const attempt = (over: Partial<Attempt> = {}): Attempt => ({
   submittedAt: new Date(2026, 11, 5, 10, 30),
   gradedBy: null,
   gradedAt: null,
+  shuffleQuestions: null,
   leftCount: null,
   lastSeenAt: null,
   retakeAllowed: null,

@@ -2,6 +2,7 @@ import type { Attempt, Test } from "@/db/schema";
 import type { Messages } from "@/i18n";
 import { fmt } from "@/i18n/fmt";
 import { aiProgress } from "./ai-grading-core";
+import { asSeen, shownNumbers } from "./question-order";
 import { formatPoints, generalSections, generalTotal, markedRubric, markSection, usesPoints } from "./scoring";
 import { QUESTION_SECTIONS, type TestContent } from "./test-schema";
 
@@ -79,8 +80,9 @@ export function resultEmail({
       .join("")}</table>`;
 
   const answers = QUESTION_SECTIONS.flatMap((s) => {
-    const marked = markSection(content, s, attempt.answers);
-    if (!marked?.length) return [];
+    const inTest = markSection(content, s, attempt.answers);
+    if (!inTest?.length) return [];
+    const marked = asSeen(inTest, shownNumbers(content, s, attempt));
     const right = marked.filter((q) => q.isCorrect).length;
     return [
       `<h2 style="${H2}">${esc(fmt(m.attempt.answers, { section: L[s] }))} · ${esc(fmt(r.correctOf, { c: right, t: marked.length }))}</h2>

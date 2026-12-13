@@ -251,6 +251,8 @@ export const uz: Messages = {
     groupsHelp: "Testni faqat shu guruhlar talabalari ko‘radi. Bo‘sh = barcha talabalar.",
     shuffleOptions: "Javob variantlarini aralashtirish",
     shuffleOptionsHelp: "Har bir talaba variantli savollarda javoblarni boshqa tartibda va harflarsiz ko‘radi — yonidagi bilan solishtira olmaydi.",
+    shuffleQuestions: "Savollarni aralashtirish",
+    shuffleQuestionsHelp: "Har bir talaba Grammar, Vocabulary va Multiple Choice savollarini o‘z guruhi ichida boshqa tartibda ko‘radi. Guruhdagi savollar bitta yaxlit matn bo‘lsa, yoqmang. Saqlaganingizdan keyin boshlangan urinishlarga ta’sir qiladi.",
     requirePhoto: "Boshida kamera orqali rasm",
     requirePhotoHelp: "Talaba birinchi bo‘limdan oldin o‘zini rasmga oladi, rasmni faqat xodimlar ko‘radi. Kamerasi ishlamagan talaba testni boshlay olmaydi; shunday bo‘lsa, belgini olib tashlang va talaba sahifani yangilasin.",
     cameraWatch: "Test davomida kamera kuzatib turadi",
@@ -633,6 +635,8 @@ export const uz: Messages = {
     correctOf: "{c} / {t} to‘g‘ri",
     colAnswer: "Javob",
     colCorrect: "To‘g‘ri javob",
+    /** Beside the test's own number, for staff: the number this student saw. */
+    seenAs: "talabada {n}",
     speakingRecordings: "Speaking yozuvlari",
     answeredOf: "{r} / {t} ta javob",
     part: "{n}-qism",

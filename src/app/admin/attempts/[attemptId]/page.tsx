@@ -12,6 +12,7 @@ import { aiConfigured } from "@/lib/ai-grading";
 import { aiJob, canAskAi } from "@/lib/ai-grading-core";
 import { requireUser } from "@/lib/auth";
 import { usesPoints, markSection, marksAreCurrent, writingRubric } from "@/lib/scoring";
+import { shownNumbers } from "@/lib/question-order";
 import { QUESTION_SECTIONS } from "@/lib/test-schema";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { CAMERA_KINDS, warningCount } from "@/lib/camera-watch";
@@ -133,7 +134,7 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
         </div>
         <div className="min-w-0 space-y-6 xl:col-start-1 xl:row-start-2">
           {marked.map((m) => (
-            <AnswerReview key={m.section} title={fmt(t.answers, { section: msg.common.sections[m.section] })} marked={m.marked} />
+            <AnswerReview key={m.section} title={fmt(t.answers, { section: msg.common.sections[m.section] })} marked={m.marked} seen={shownNumbers(test.content, m.section, attempt)} staff />
           ))}
         </div>
         <div className="xl:col-start-2 xl:row-span-2 xl:row-start-1">

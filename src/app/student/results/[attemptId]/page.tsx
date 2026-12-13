@@ -10,6 +10,7 @@ import { aiGradingPending, scheduleAiGrading } from "@/lib/ai-grading";
 import { loadAttemptWithTest } from "@/lib/attempts";
 import { requireUser } from "@/lib/auth";
 import { usesPoints, markSection } from "@/lib/scoring";
+import { shownNumbers } from "@/lib/question-order";
 import { QUESTION_SECTIONS } from "@/lib/test-schema";
 
 export const metadata: Metadata = { title: "Results" };
@@ -123,6 +124,7 @@ export default async function ResultsPage({ params }: PageProps<"/student/result
                 key={m.section}
                 title={fmt(msg.attempt.answers, { section: L[m.section] })}
                 marked={m.marked}
+                seen={shownNumbers(test.content, m.section, attempt)}
               />
             ))}
           </>

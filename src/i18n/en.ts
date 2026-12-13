@@ -253,6 +253,8 @@ export const en = {
     groupsHelp: "Only students of these groups see the test. Empty = every student.",
     shuffleOptions: "Shuffle answer options",
     shuffleOptionsHelp: "Each student sees multiple-choice options in a different order, without letters, so neighbours can't compare answers.",
+    shuffleQuestions: "Shuffle the questions",
+    shuffleQuestionsHelp: "Each student sees the Grammar, Vocabulary and Multiple Choice questions in a different order, inside their group. Do not use it when the questions of a group make one text. Counts for attempts started after you save.",
     requirePhoto: "Photo with the camera at the start",
     requirePhotoHelp: "Students take a photo of themselves before the first section; only staff see it. A student whose camera does not work cannot start: in that case untick this and have the student reload the page.",
     cameraWatch: "The camera watches during the test",
@@ -635,6 +637,8 @@ export const en = {
     correctOf: "{c} / {t} correct",
     colAnswer: "Answer",
     colCorrect: "Correct",
+    /** Beside the test's own number, for staff: the number this student saw. */
+    seenAs: "student’s no. {n}",
     speakingRecordings: "Speaking recordings",
     answeredOf: "{r} / {t} answered",
     part: "Part {n}",

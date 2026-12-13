@@ -39,6 +39,7 @@ export async function saveTest(_prev: SaveTestState, formData: FormData): Promis
   const published = formData.get("published") === "on";
   const showAnswers = formData.get("showAnswers") === "on";
   const shuffleOptions = formData.get("shuffleOptions") === "on";
+  const shuffleQuestions = formData.get("shuffleQuestions") === "on";
   const requirePhoto = formData.get("requirePhoto") === "on";
   // The photo step is where the browser gets permission for the camera.
   const cameraWatch = requirePhoto && formData.get("cameraWatch") === "on";
@@ -83,6 +84,7 @@ export async function saveTest(_prev: SaveTestState, formData: FormData): Promis
     published,
     showAnswers,
     shuffleOptions,
+    shuffleQuestions,
     requirePhoto,
     cameraWatch,
     maxAttempts,
@@ -127,6 +129,7 @@ export async function duplicateTest(testId: number) {
       published: false,
       showAnswers: test.showAnswers,
       shuffleOptions: test.shuffleOptions,
+      shuffleQuestions: test.shuffleQuestions,
       requirePhoto: test.requirePhoto,
       cameraWatch: test.cameraWatch,
       maxAttempts: test.maxAttempts,

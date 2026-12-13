@@ -358,6 +358,13 @@ Each test has **Rules for students** in the editor:
 - **Shuffle answer options** — multiple-choice options in a different order for
   each student, without letters. Answers and marking are unchanged.
 
+- **Shuffle the questions** — Grammar, Vocabulary and Multiple Choice questions in a
+  different order for each student, always inside their group; the student sees them
+  numbered 1, 2, 3 … A group with a heading keeps its order, and so do Listening and
+  Reading. Do not use it when the questions of a group make one text. Results and
+  emails use the numbers the student saw; staff see both. It counts for attempts
+  started after it was switched on.
+
 Staff can always open a test to try it out. **Make a copy** creates an unpublished
 copy of a test (without dates or code) to make a new variant from.
 
