@@ -247,6 +247,8 @@ export const uz: Messages = {
     shuffleOptionsHelp: "Har bir talaba variantli savollarda javoblarni boshqa tartibda va harflarsiz ko‘radi — yonidagi bilan solishtira olmaydi.",
     requirePhoto: "Boshida kamera orqali rasm",
     requirePhotoHelp: "Talaba birinchi bo‘limdan oldin o‘zini rasmga oladi, rasmni faqat xodimlar ko‘radi. Kamerasi ishlamagan talaba testni boshlay olmaydi; shunday bo‘lsa, belgini olib tashlang va talaba sahifani yangilasin.",
+    cameraWatch: "Test davomida kamera kuzatib turadi",
+    cameraWatchHelp: "Talaba uzoq yonga qarasa, telefon ishlatsa, kadrdan chiqsa yoki yonida boshqa odam paydo bo‘lsa, unga ogohlantirish chiqadi, sizga soni ko‘rinadi. Rasm yoki video saqlanmaydi, test to‘xtamaydi. Dastur ba’zan adashadi.",
     errMaxAttempts: "Urinishlar soni 1 dan 100 gacha butun son bo‘lishi kerak (yoki bo‘sh).",
     errDateTime: "Ochilish va yopilish sanasi hamda vaqtini tekshiring.",
     errWindow: "Test ochilgandan keyin yopilishi kerak.",
@@ -371,6 +373,8 @@ export const uz: Messages = {
     timeLeft: "Qolgan vaqt",
     lastSaved: "Oxirgi faollik",
     leftPage: "Chiqishlar",
+    camera: "Kamera",
+    cameraFailed: "ishlamayapti",
     instructions: "Ko‘rsatmani o‘qiyapti",
     timeOver: "Vaqt tugadi",
     secondsAgo: "{n} soniya oldin",
@@ -450,6 +454,7 @@ export const uz: Messages = {
     group: "Guruh",
     allGroups: "Barcha guruhlar",
     leftPage: "Imtihon sahifasidan {n} marta chiqqan",
+    camera: "Kamera: {n} ta ogohlantirish",
     retakeGiven: "Qayta topshirishga ruxsat berilgan",
   },
 
@@ -594,6 +599,7 @@ export const uz: Messages = {
     code: "Kirish kodi",
     codePlaceholder: "O‘qituvchidan oling",
     needsCamera: "Bu test uchun kamera kerak: boshida rasmga tushasiz.",
+    needsCameraOn: "Bu test uchun kamera kerak: boshida rasmga tushasiz, test davomida kamera yoniq turadi.",
   },
 
   results: {
@@ -683,6 +689,21 @@ export const uz: Messages = {
     privacy: "Faqat bitta rasm olinadi, video yozilmaydi. Rasmni faqat o‘qituvchilar ko‘radi, testdagi ishingiz o‘chirilsa, u ham o‘chadi.",
     alt: "{name}, imtihon boshidagi rasm",
     takenAt: "Imtihon boshidagi rasm, {date}",
+  },
+
+  cameraWatch: {
+    away: "Yon tomonga qarayapsiz. Ekranga qarang.",
+    none: "Yuzingiz kamerada ko‘rinmayapti. Kameraning ro‘parasiga o‘tiring.",
+    many: "Kamerada yana bir kishi ko‘rinyapti. Testni yolg‘iz ishlang.",
+    phone: "Kamerada telefon ko‘rinyapti. Uni olib qo‘ying.",
+    off: "Kamera o‘chiq. Test davomida u yoniq turishi kerak.",
+    turnOn: "Kamerani yoqish",
+    counted: "Ogohlantirishlar sonini o‘qituvchi ko‘radi.",
+    before: "Hozir bitta rasm olinadi, uni faqat o‘qituvchilar ko‘radi. Test davomida kamera yoniq turadi: yonga qarasangiz, telefon olsangiz yoki kadrdan chiqsangiz, ogohlantirish chiqadi va soni o‘qituvchiga ko‘rinadi. Bu payt rasm ham, video ham saqlanmaydi va hech qayerga yuborilmaydi.",
+    summary: "Kamera ogohlantirishlari: {list}.",
+    mayBeWrong: "Dastur adashishi mumkin, faqat shunga qarab qaror qilmang.",
+    failed: "Bu talabaning brauzerida kamera nazorati ishlamagan yoki kech ishga tushgan.",
+    kinds: { phone: "telefon", many: "yonida boshqa odam", away: "yonga qaragan", none: "kadrda yo‘q", off: "kamera o‘chgan" },
   },
 
   email: {

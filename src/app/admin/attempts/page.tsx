@@ -11,6 +11,7 @@ import { aiProgress, canAskAi } from "@/lib/ai-grading-core";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { AiCheckButton } from "./AiCheckButton";
 import { EmailButton } from "./EmailButton";
+import { warningCount } from "@/lib/camera-watch";
 import { mailConfigured } from "@/lib/mailer";
 import { emailDue } from "@/lib/result-email";
 import { requireUser } from "@/lib/auth";
@@ -288,6 +289,9 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
                     {(a.leftCount ?? 0) > 0 && (
                       <span className="text-xs font-medium text-red-700">{fmt(t.leftPage, { n: a.leftCount ?? 0 })}</span>
                     )}
+                    {warningCount(a.cameraWarnings) > 0 && (
+                      <span className="text-xs font-medium text-red-700">{fmt(t.camera, { n: warningCount(a.cameraWarnings) })}</span>
+                    )}
                   </span>
                 </span>
                 <span className="text-right">
@@ -338,6 +342,9 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
                     </p>
                     {(a.leftCount ?? 0) > 0 && (
                       <p className="mt-1 text-xs font-medium text-red-700">{fmt(t.leftPage, { n: a.leftCount ?? 0 })}</p>
+                    )}
+                    {warningCount(a.cameraWarnings) > 0 && (
+                      <p className="mt-1 text-xs font-medium text-red-700">{fmt(t.camera, { n: warningCount(a.cameraWarnings) })}</p>
                     )}
                     {a.retakeAllowed && <p className="mt-1 text-xs text-indigo-700">{t.retakeGiven}</p>}
                   </td>

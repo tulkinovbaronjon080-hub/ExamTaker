@@ -46,6 +46,9 @@ next-env.d.ts
 /data/
 /backups/
 
+# face detection library, copied from node_modules on install
+/public/vision/lib/
+
 # design-hook cache
 /.impeccable/hook.cache.json
 

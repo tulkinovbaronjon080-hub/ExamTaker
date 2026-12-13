@@ -18,6 +18,13 @@ const nextConfig: NextConfig = {
       "./node_modules/@napi-rs/canvas-linux-x64-gnu/**/*",
     ],
   },
+  // The camera check's files are large: keep them for a day instead of asking again in every section.
+  headers: async () => [
+    {
+      source: "/vision/:path((?!worker).*)",
+      headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+    },
+  ],
   partialPrefetching: true,
   turbopack: {
     rules: {

@@ -32,6 +32,7 @@ const attempt = (over: Partial<Attempt>): Attempt => ({
   lastSeenAt: null,
   retakeAllowed: null,
   emailed: null,
+  cameraWarnings: null,
   ...over,
 });
 

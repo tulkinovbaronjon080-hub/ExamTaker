@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "postinstall": "node scripts/copy-vision.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -23,6 +24,7 @@
   "dependencies": {
     "@google/genai": "^3.9.0",
     "@libsql/client": "^0.18.0",
+    "@mediapipe/tasks-vision": "^1.4.0",
     "@napi-rs/canvas": "^1.2.1",
     "@tesseract.js-data/eng": "^1.0.0",
     "@vercel/blob": "^2.9.0",

@@ -8,6 +8,7 @@ import { attemptPhotos, attempts, type SectionKey, SECTIONS, tests, users } from
 import { fmt } from "@/i18n";
 import { dateFormatter, getLocale, getMessages } from "@/i18n/server";
 import { scheduleAiGrading } from "@/lib/ai-grading";
+import { type CameraKind, isCameraKind } from "@/lib/camera-watch";
 import { photoMissing } from "@/lib/exam-photo";
 import { availability, codeMatches, photoFromDataUrl } from "@/lib/exam-rules";
 import {
@@ -131,6 +132,20 @@ export async function reportLeave(attemptId: number) {
   await db
     .update(attempts)
     .set({ leftCount: sql`coalesce(${attempts.leftCount}, 0) + 1`, lastSeenAt: new Date() })
+    .where(eq(attempts.id, attemptId));
+}
+
+/** The camera check warned the student (or could not run). Counted for the teacher; the exam itself goes on. */
+export async function reportCamera(attemptId: number, kind: CameraKind) {
+  if (!isCameraKind(kind)) return;
+  const { attempt, test } = await ownAttempt(attemptId);
+  if (!test.cameraWatch || attempt.status !== "in_progress" || !attempt.sectionStartedAt) return;
+  const path = `$.${kind}`;
+  const now = sql`coalesce(${attempts.cameraWarnings}, '{}')`;
+  await db
+    .update(attempts)
+    // Added up in the database, so two warnings at the same moment both count.
+    .set({ cameraWarnings: sql`json_set(${now}, ${path}, coalesce(json_extract(${now}, ${path}), 0) + 1)` })
     .where(eq(attempts.id, attemptId));
 }
 

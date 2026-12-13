@@ -147,6 +147,18 @@ in, untick the rule and have them reload the page. Staff see the photo in Submis
 database (never in the public Blob store) and are deleted with the submission. Browsers allow the camera only on
 `https://` or `http://localhost`.
 
+## Camera during the test
+
+With the photo rule on, a second box, **The camera watches during the test** (off by default), keeps the camera on.
+The student gets a warning when they look to the side for about 4 seconds, a phone is in the picture, their face is
+gone for 6 seconds, another person sits next to them, or the camera is switched off. Staff see the number of
+warnings on the Live page and in Submissions. The exam is never stopped, and there is no sound check.
+
+Frames are looked at in the student's own browser (MediaPipe, in a worker: `public/vision/worker.js`); no photo or
+video is kept or sent. The rules for a warning are in `src/lib/camera-watch.ts`. The first visit downloads about
+12 MB. Where the check cannot run, the exam goes on and staff see that it was not working. It can be wrong (poor
+light, a camera far to one side, a phone held below the desk), so do not decide on the warnings alone.
+
 ## Results by email
 
 Submissions has a **Send by email** button: it sends every marked result in the list that has not been sent yet,

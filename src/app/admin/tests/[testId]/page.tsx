@@ -44,6 +44,7 @@ export default async function EditTestPage({ params }: PageProps<"/admin/tests/[
             groups: (test.groups ?? []).join(", "),
             shuffleOptions: test.shuffleOptions ?? false,
             requirePhoto: test.requirePhoto ?? false,
+            cameraWatch: test.cameraWatch ?? false,
           },
           id: test.id,
           title: test.title,

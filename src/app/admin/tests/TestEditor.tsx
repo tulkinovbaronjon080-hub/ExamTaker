@@ -38,10 +38,11 @@ type Rules = {
   groups: string;
   shuffleOptions: boolean;
   requirePhoto: boolean;
+  cameraWatch: boolean;
 };
 
 /** A new test: one attempt per student, open to everyone, no dates or code; a photo before the start. */
-const NEW_RULES: Rules = { maxAttempts: "1", opensAt: "", closesAt: "", accessCode: "", groups: "", shuffleOptions: false, requirePhoto: true };
+const NEW_RULES: Rules = { maxAttempts: "1", opensAt: "", closesAt: "", accessCode: "", groups: "", shuffleOptions: false, requirePhoto: true, cameraWatch: false };
 
 /** A code that is easy to read out in a room (no 0/O or 1/I). */
 function randomCode(): string {
@@ -766,6 +767,21 @@ export function TestEditor({
               <span className="block text-xs text-slate-500">{t.requirePhotoHelp}</span>
             </span>
           </label>
+          {rules.requirePhoto && (
+            <label className="ml-6 flex items-start gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                name="cameraWatch"
+                checked={rules.cameraWatch}
+                onChange={(e) => setRule("cameraWatch", e.target.checked)}
+                className="mt-0.5 size-4 accent-indigo-600"
+              />
+              <span>
+                <span className="font-medium text-slate-900">{t.cameraWatch}</span>
+                <span className="block text-xs text-slate-500">{t.cameraWatchHelp}</span>
+              </span>
+            </label>
+          )}
         </section>
 
         <section className={cx(ui.card, "overflow-hidden")}>

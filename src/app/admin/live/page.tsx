@@ -13,6 +13,7 @@ import { getLocale, getMessages } from "@/i18n/server";
 import { sweepAiGrading } from "@/lib/ai-grading";
 import { availableSections, closeExpiredAttempts, sectionDeadline, serverNow } from "@/lib/attempts";
 import { requireUser } from "@/lib/auth";
+import { warningCount } from "@/lib/camera-watch";
 import { studentGroups } from "@/lib/groups";
 import { dayIn, startOfDay } from "@/lib/time";
 
@@ -65,7 +66,7 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
 
   const [rows, finished, testList, groups] = await Promise.all([
     db
-      .select({ attempt: attempts, content: tests.content, testTitle: tests.title, name: users.name, login: users.login, group: users.groupName })
+      .select({ attempt: attempts, content: tests.content, testTitle: tests.title, cameraWatch: tests.cameraWatch, name: users.name, login: users.login, group: users.groupName })
       .from(attempts)
       .innerJoin(tests, eq(attempts.testId, tests.id))
       .innerJoin(users, eq(attempts.userId, users.id))
@@ -192,7 +193,7 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
                       )}
                     </span>
                   </span>
-                  {(quiet || (a.leftCount ?? 0) > 0) && (
+                  {(quiet || (a.leftCount ?? 0) > 0 || warningCount(a.cameraWarnings) > 0) && (
                     <span className="mt-2 flex flex-wrap gap-2 text-xs">
                       {quiet && seen != null && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">
@@ -203,6 +204,11 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
                       {(a.leftCount ?? 0) > 0 && (
                         <span className="rounded-full bg-red-50 px-2 py-0.5 font-semibold text-red-800 ring-1 ring-red-200">
                           {t.leftPage}: {a.leftCount}
+                        </span>
+                      )}
+                      {warningCount(a.cameraWarnings) > 0 && (
+                        <span className="rounded-full bg-red-50 px-2 py-0.5 font-semibold text-red-800 ring-1 ring-red-200">
+                          {t.camera}: {warningCount(a.cameraWarnings)}
                         </span>
                       )}
                     </span>
@@ -222,11 +228,12 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
                 <th className={cx(ui.th, "text-right")}>{t.timeLeft}</th>
                 <th className={ui.th}>{t.lastSaved}</th>
                 <th className={cx(ui.th, "text-center")}>{t.leftPage}</th>
+                <th className={cx(ui.th, "text-center")}>{t.camera}</th>
                 <th className={ui.th} />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {rows.map(({ attempt: a, content, testTitle, name, login, group: g }) => {
+              {rows.map(({ attempt: a, content, testTitle, cameraWatch, name, login, group: g }) => {
                 const order = availableSections(content);
                 const deadline = sectionDeadline(a, content);
                 const left = deadline == null ? null : deadline - now;
@@ -277,6 +284,18 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
                     </td>
                     <td className={cx(ui.td, "text-center tabular-nums", (a.leftCount ?? 0) > 0 && "font-semibold text-red-700")}>
                       {a.leftCount ?? 0}
+                    </td>
+                    <td className={cx(ui.td, "text-center tabular-nums")}>
+                      {warningCount(a.cameraWarnings) > 0 ? (
+                        <span className="font-semibold text-red-700">{warningCount(a.cameraWarnings)}</span>
+                      ) : a.cameraWarnings?.failed ? (
+                        // Not a clean 0: nothing is being watched.
+                        <span className="text-xs font-semibold text-amber-800">{t.cameraFailed}</span>
+                      ) : cameraWatch ? (
+                        0
+                      ) : (
+                        "—"
+                      )}
                     </td>
                     <td className={cx(ui.td, "text-right")}>
                       <Link href={`/admin/attempts/${a.id}`} className="font-medium text-indigo-600 hover:text-indigo-500">

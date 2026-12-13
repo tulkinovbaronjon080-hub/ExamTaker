@@ -37,11 +37,14 @@ export function PhotoGate({
   testTitle,
   candidate,
   t,
+  privacy,
 }: {
   attemptId: number;
   testTitle: string;
   candidate: string;
   t: Messages["examPhoto"];
+  /** What happens with the picture, and whether the camera stays on. */
+  privacy: string;
 }) {
   const [step, setStep] = useState<Step>("start");
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -168,7 +171,7 @@ export function PhotoGate({
               </button>
             )}
           </div>
-          <p className="mt-5 border-t border-slate-100 pt-4 text-xs leading-relaxed text-slate-600">{t.privacy}</p>
+          <p className="mt-5 border-t border-slate-100 pt-4 text-xs leading-relaxed text-slate-600">{privacy}</p>
         </div>
       </div>
     </main>

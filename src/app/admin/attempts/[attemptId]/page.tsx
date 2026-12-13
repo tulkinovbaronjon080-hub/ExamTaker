@@ -14,6 +14,7 @@ import { requireUser } from "@/lib/auth";
 import { usesPoints, markSection, marksAreCurrent, writingRubric } from "@/lib/scoring";
 import { QUESTION_SECTIONS } from "@/lib/test-schema";
 import { AutoRefresh } from "@/components/AutoRefresh";
+import { CAMERA_KINDS, warningCount } from "@/lib/camera-watch";
 import { mailConfigured } from "@/lib/mailer";
 import { canEmail } from "@/lib/result-email";
 import { AiCheckButton } from "../AiCheckButton";
@@ -75,12 +76,27 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
           </>
         }
       />
-      {((attempt.leftCount ?? 0) > 0 || attempt.retakeAllowed) && (
+      {((attempt.leftCount ?? 0) > 0 || attempt.retakeAllowed || attempt.cameraWarnings) && (
         <div className="mb-6 space-y-2">
           {(attempt.leftCount ?? 0) > 0 && (
             <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-red-200">
               {fmt(t.leftPage, { n: attempt.leftCount ?? 0 })}
             </p>
+          )}
+          {warningCount(attempt.cameraWarnings) > 0 && (
+            <div className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-red-200">
+              <p>
+                {fmt(msg.cameraWatch.summary, {
+                  list: CAMERA_KINDS.filter((k) => k !== "failed" && attempt.cameraWarnings?.[k])
+                    .map((k) => `${msg.cameraWatch.kinds[k as Exclude<typeof k, "failed">]}: ${attempt.cameraWarnings![k]}`)
+                    .join(", "),
+                })}
+              </p>
+              <p className="mt-1 text-red-700">{msg.cameraWatch.mayBeWrong}</p>
+            </div>
+          )}
+          {attempt.cameraWarnings?.failed && (
+            <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">{msg.cameraWatch.failed}</p>
           )}
           {attempt.retakeAllowed && (
             <p className="rounded-xl bg-indigo-50 px-4 py-3 text-sm text-indigo-800 ring-1 ring-indigo-200">{t.retakeGiven}</p>

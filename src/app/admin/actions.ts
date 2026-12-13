@@ -40,6 +40,8 @@ export async function saveTest(_prev: SaveTestState, formData: FormData): Promis
   const showAnswers = formData.get("showAnswers") === "on";
   const shuffleOptions = formData.get("shuffleOptions") === "on";
   const requirePhoto = formData.get("requirePhoto") === "on";
+  // The photo step is where the browser gets permission for the camera.
+  const cameraWatch = requirePhoto && formData.get("cameraWatch") === "on";
   const accessCode = String(formData.get("accessCode") ?? "").trim().slice(0, 40) || null;
   const groupList = parseGroups(String(formData.get("groups") ?? ""));
   const t = (await getMessages()).editor;
@@ -82,6 +84,7 @@ export async function saveTest(_prev: SaveTestState, formData: FormData): Promis
     showAnswers,
     shuffleOptions,
     requirePhoto,
+    cameraWatch,
     maxAttempts,
     opensAt,
     closesAt,
@@ -125,6 +128,7 @@ export async function duplicateTest(testId: number) {
       showAnswers: test.showAnswers,
       shuffleOptions: test.shuffleOptions,
       requirePhoto: test.requirePhoto,
+      cameraWatch: test.cameraWatch,
       maxAttempts: test.maxAttempts,
       groups: test.groups,
       createdBy: user.id,

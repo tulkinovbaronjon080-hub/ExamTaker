@@ -249,6 +249,8 @@ export const en = {
     shuffleOptionsHelp: "Each student sees multiple-choice options in a different order, without letters, so neighbours can't compare answers.",
     requirePhoto: "Photo with the camera at the start",
     requirePhotoHelp: "Students take a photo of themselves before the first section; only staff see it. A student whose camera does not work cannot start: in that case untick this and have the student reload the page.",
+    cameraWatch: "The camera watches during the test",
+    cameraWatchHelp: "A student who looks away for long, uses a phone, leaves the picture or has someone next to them gets a warning, and you see how many. No photo or video is kept and the test goes on. The check is sometimes wrong.",
     errMaxAttempts: "Attempts per student must be a whole number from 1 to 100 (or empty).",
     errDateTime: "Check the opening and closing date and time.",
     errWindow: "The test must close after it opens.",
@@ -373,6 +375,8 @@ export const en = {
     timeLeft: "Time left",
     lastSaved: "Last active",
     leftPage: "Left page",
+    camera: "Camera",
+    cameraFailed: "not running",
     instructions: "Reading instructions",
     timeOver: "Time is up",
     secondsAgo: "{n} s ago",
@@ -452,6 +456,7 @@ export const en = {
     group: "Group",
     allGroups: "All groups",
     leftPage: "Left the exam page {n}×",
+    camera: "Camera: {n, plural, one {# warning} other {# warnings}}",
     retakeGiven: "Allowed to take the test again",
   },
 
@@ -596,6 +601,7 @@ export const en = {
     code: "Access code",
     codePlaceholder: "From your teacher",
     needsCamera: "This test needs a camera: you take a photo at the start.",
+    needsCameraOn: "This test needs a camera: you take a photo at the start, and the camera stays on during the test.",
   },
 
   results: {
@@ -685,6 +691,21 @@ export const en = {
     privacy: "Only one photo is taken; no video is recorded. Only teachers see it, and it is deleted together with your test.",
     alt: "{name}, photo taken before the exam",
     takenAt: "Photo taken before the exam, {date}",
+  },
+
+  cameraWatch: {
+    away: "You are looking to the side. Look at the screen.",
+    none: "The camera cannot see your face. Sit in front of it.",
+    many: "The camera sees another person. Work on your own.",
+    phone: "The camera sees a phone. Put it away.",
+    off: "The camera is off. It must stay on during the test.",
+    turnOn: "Turn on the camera",
+    counted: "Your teacher sees how many warnings you get.",
+    before: "One photo is taken now; only teachers see it. The camera then stays on during the test: if you look to the side, pick up a phone or leave the picture, you get a warning, and your teacher sees how many. During the test no photo or video is kept or sent anywhere.",
+    summary: "Camera warnings: {list}.",
+    mayBeWrong: "The check can be wrong: do not decide on this alone.",
+    failed: "The camera check did not run in this student’s browser, or it started late.",
+    kinds: { phone: "phone", many: "another person", away: "looked away", none: "not in the picture", off: "camera off" },
   },
 
   email: {

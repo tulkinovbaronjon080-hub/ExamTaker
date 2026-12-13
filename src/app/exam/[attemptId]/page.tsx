@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { CameraWatch } from "@/components/exam/CameraWatch";
 import { ExamShell } from "@/components/exam/ExamShell";
 import { PhotoGate } from "@/components/exam/PhotoGate";
 import type { ExamProps } from "@/components/exam/types";
@@ -29,7 +30,16 @@ export default async function ExamPage({ params }: PageProps<"/exam/[attemptId]"
   }
 
   if (await photoMissing(attempt, row.test, user.role)) {
-    return <PhotoGate attemptId={attempt.id} testTitle={row.test.title} candidate={user.name} t={(await getMessages()).examPhoto} />;
+    const m = await getMessages();
+    return (
+      <PhotoGate
+        attemptId={attempt.id}
+        testTitle={row.test.title}
+        candidate={user.name}
+        t={m.examPhoto}
+        privacy={row.test.cameraWatch ? m.cameraWatch.before : m.examPhoto.privacy}
+      />
+    );
   }
 
   const section = attempt.currentSection;
@@ -112,7 +122,14 @@ export default async function ExamPage({ params }: PageProps<"/exam/[attemptId]"
   }
 
   // Fresh client state for each section, and again when the instructions screen gives way to the timed test.
-  return <ExamShell key={`${attempt.id}-${section}-${props.deadline ? "live" : "intro"}`} {...props} />;
+  const shell = <ExamShell key={`${attempt.id}-${section}-${props.deadline ? "live" : "intro"}`} {...props} />;
+  if (!row.test.cameraWatch || user.role !== "student") return shell;
+  return (
+    <>
+      {shell}
+      <CameraWatch key={`camera-${attempt.id}`} attemptId={attempt.id} running={props.deadline != null} t={(await getMessages()).cameraWatch} />
+    </>
+  );
 }
 
 function hasListeningAudio(content: { listening?: { audioUrl?: string; parts: { audioUrl?: string }[] } }) {

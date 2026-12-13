@@ -1,4 +1,5 @@
 import { integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import type { CameraWarnings } from "@/lib/camera-watch";
 import type { TestContent } from "@/lib/test-schema";
 
 export const ROLES = ["admin", "teacher", "student"] as const;
@@ -67,6 +68,8 @@ export const tests = sqliteTable("tests", {
   shuffleOptions: integer("shuffle_options", { mode: "boolean" }),
   /** Students must take a photo of themselves with the camera before the first section (null = no). */
   requirePhoto: integer("require_photo", { mode: "boolean" }),
+  /** With requirePhoto: the camera stays on and warns a student who looks away, has a phone, … (null = no). */
+  cameraWatch: integer("camera_watch", { mode: "boolean" }),
   createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
@@ -150,6 +153,8 @@ export const attempts = sqliteTable("attempts", {
   gradedAt: integer("graded_at", { mode: "timestamp_ms" }),
   /** Times the student left the exam page (another tab or program) while a section was running. */
   leftCount: integer("left_count"),
+  /** Warnings the camera check gave the student, by kind (see lib/camera-watch.ts). */
+  cameraWarnings: text("camera_warnings", { mode: "json" }).$type<CameraWarnings>(),
   /** Last time the student's browser saved answers or reported in (live monitoring). */
   lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }),
   /** A teacher allowed another try: this attempt no longer counts towards the test's limit. */
