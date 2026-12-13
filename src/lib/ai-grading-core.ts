@@ -1,5 +1,5 @@
 import type { AiMarking, Attempt } from "@/db/schema";
-import { countWords, isGeneral, writingRubric } from "./scoring";
+import { countWords, usesPoints, writingRubric } from "./scoring";
 import type { TestContent } from "./test-schema";
 
 /**
@@ -17,9 +17,9 @@ export const AI_RULES = 2;
 /** From this share of the required words on, length is left to the marker's judgement. */
 const LONG_ENOUGH = 0.8;
 
-/** AI can mark this test's writing: General English only; a recorded Speaking section needs a person. */
+/** AI can mark this test's writing: General and Academic English only; a recorded Speaking section needs a person. */
 export function canAiGrade(content: TestContent): boolean {
-  return isGeneral(content) && Boolean(content.writing) && !content.speaking;
+  return usesPoints(content) && Boolean(content.writing) && !content.speaking;
 }
 
 /** The teacher switched AI marking on for this test. */
@@ -153,12 +153,14 @@ export function gradeSchema(content: TestContent) {
 const FEEDBACK_LANGUAGE = { uz: "Uzbek (Latin script)", ru: "Russian", en: "simple English (B1 level)" } as const;
 export type FeedbackLocale = keyof typeof FEEDBACK_LANGUAGE;
 
-export function systemPrompt(locale: FeedbackLocale): string {
-  return `You mark the writing part of a General English test for university students who learn English as a foreign language.
+export function systemPrompt(locale: FeedbackLocale, content: TestContent): string {
+  const course = content.format === "academic" ? "an Academic English" : "a General English";
+  return `You mark the writing part of ${course} test for university students who learn English as a foreign language.
 
 Mark as a fair, consistent teacher would:
 - Give each criterion its own score from 0 to its maximum, in steps of 0.5. Judge the criteria separately: weak grammar does not lower the score for content.
 - The maximum is for work that fully meets the criterion at the level the task expects, not for native-like perfection. Use the whole range.
+- Count each mistake under one criterion only. Spelling belongs to the criterion that names spelling, and punctuation and capital letters to the one that names punctuation, when there is one; they do not lower the score for grammar.
 - Judge how much the student has shown, not only whether it is correct. One or two correct sentences prove very little: they score close to 0 on every criterion, grammar and vocabulary included.
 - A text that is off topic, or far from the word limit, loses points for how well it does the task. A text that is mostly copied from the task, or is not in English, scores close to 0 on every criterion.
 - When there are two tasks, give one score per criterion for both together. A task left empty counts as 0 for its half.

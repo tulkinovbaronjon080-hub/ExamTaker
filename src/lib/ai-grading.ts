@@ -25,7 +25,7 @@ import {
 } from "./ai-grading-core";
 import { loadAttemptWithTest } from "./attempts";
 import { extensionOf, MEDIA_TYPES, SAFE_NAME } from "./media";
-import { generalTotal, writingRubric } from "./scoring";
+import { generalTotal, markedRubric, writingRubric } from "./scoring";
 import { readBlobFile, usesBlob } from "./storage";
 import type { TestContent } from "./test-schema";
 
@@ -114,9 +114,10 @@ async function updateOldMarks(): Promise<void> {
         sql`coalesce(json_extract(${attempts.feedback}, '$.ai.rules'), 1) < ${AI_RULES}`,
       ),
     );
-  for (const { attempt: a, content } of rows) {
+  for (const { attempt: a, content: current } of rows) {
     const fb = a.feedback;
-    if (!fb.ai || !fb.writingRubric || !content.writing || fb.writingRubric.length !== writingRubric(content).length) continue;
+    if (!fb.ai || !fb.writingRubric || !current.writing || fb.writingRubric.length !== markedRubric(current, fb).length) continue;
+    const content = { ...current, writing: { ...current.writing, rubric: markedRubric(current, fb) } };
     // The note goes in the language the feedback was written in.
     const language = Object.values(MESSAGES).find((m) => fb.writingComment?.includes(m.results.aiScores)) ?? MESSAGES.en;
     const { scores, comment } = applyRules(fb.writingRubric, fb.writingComment, content, a.answers, language.results.aiTooShort);
@@ -164,6 +165,7 @@ async function gradeWriting(attemptId: number, locale: Locale): Promise<void> {
           ...claimed.feedback,
           points,
           writingRubric: scores,
+          writingCriteria: writingRubric(content),
           total: total ?? undefined,
           max,
           writingComment: comment || undefined,
@@ -234,7 +236,7 @@ async function askGemini(content: TestContent, answers: Record<string, string>, 
         model,
         // Do not keep the conversation on Google's side for later retrieval.
         store: false,
-        system_instruction: systemPrompt(locale),
+        system_instruction: systemPrompt(locale, content),
         input: [...images, { type: "text", text: userPrompt(content, answers) }],
         response_format: { type: "text", mime_type: "application/json", schema: gradeSchema(content) },
         // The limit includes the model's thinking.

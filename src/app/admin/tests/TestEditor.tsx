@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { type AskFn, ConfirmContext, useConfirm } from "@/components/ConfirmDialog";
 import { Icon } from "@/components/icons";
 import { cx, ui } from "@/components/ui";
-import { SAMPLE_GENERAL, SAMPLE_SPEAKING, SAMPLE_TEST } from "@/lib/sample-test";
+import { SAMPLE_ACADEMIC, SAMPLE_GENERAL, SAMPLE_SPEAKING, SAMPLE_TEST } from "@/lib/sample-test";
 import { upload as uploadToBlob } from "@vercel/blob/client";
 import { extensionOf, IMPORT_TYPES, MAX_IMPORT_BYTES, MEDIA_TYPES, mediaFileName } from "@/lib/media";
 import { DEFAULT_RUBRIC, DEFAULT_SECTION_POINTS } from "@/lib/scoring";
@@ -50,18 +50,24 @@ function randomCode(): string {
 }
 
 const SAMPLE_JSON = JSON.stringify(SAMPLE_TEST, null, 2);
-const SAMPLE_GENERAL_JSON = JSON.stringify(SAMPLE_GENERAL, null, 2);
+const SAMPLES: Record<ExamFormat, string> = {
+  ielts: SAMPLE_JSON,
+  general: JSON.stringify(SAMPLE_GENERAL, null, 2),
+  academic: JSON.stringify(SAMPLE_ACADEMIC, null, 2),
+};
 
-type SectionName = "listening" | "reading" | "grammar" | "vocabulary" | "writing" | "speaking";
-const SECTION_ORDER: SectionName[] = ["listening", "reading", "grammar", "vocabulary", "writing", "speaking"];
+type SectionName = "listening" | "reading" | "grammar" | "vocabulary" | "mcq" | "writing" | "speaking";
+const SECTION_ORDER: SectionName[] = ["listening", "reading", "grammar", "vocabulary", "mcq", "writing", "speaking"];
 
 /**
  * Sections the teacher can switch on or off ("taken on the computer"), per exam type.
  * IELTS always has Listening and Reading; a General English test may leave out any section.
+ * Academic English has only multiple choice and writing.
  */
 const OPTIONAL = {
   ielts: ["writing", "speaking"],
   general: ["listening", "reading", "grammar", "vocabulary", "writing"],
+  academic: ["mcq", "writing"],
 } as const satisfies Record<ExamFormat, readonly SectionName[]>;
 const SECTION_TEMPLATES: Record<ExamFormat, Partial<Record<SectionName, unknown>>> = {
   ielts: { writing: SAMPLE_TEST.writing, speaking: SAMPLE_SPEAKING },
@@ -72,13 +78,15 @@ const SECTION_TEMPLATES: Record<ExamFormat, Partial<Record<SectionName, unknown>
     vocabulary: SAMPLE_GENERAL.vocabulary,
     writing: SAMPLE_GENERAL.writing,
   },
+  academic: { mcq: SAMPLE_ACADEMIC.mcq, writing: SAMPLE_ACADEMIC.writing },
 };
 const TEMPLATE_FILE: Record<ExamFormat, string> = {
   ielts: "/templates/ielts-test-template.docx",
   general: "/templates/general-english-template.docx",
+  academic: "/templates/academic-english-template.docx",
 };
 
-/** General English writing is marked out of the sum of its criteria (default 4 × 5 = 20). */
+/** A course test's writing is marked out of the sum of its criteria (default 4 × 5 = 20). */
 function writingMax(raw: Record<string, unknown>): number {
   const rubric = (raw.writing as { rubric?: { max?: unknown }[] } | undefined)?.rubric ?? DEFAULT_RUBRIC;
   return rubric.reduce((s, c) => s + (typeof c.max === "number" ? c.max : 0), 0);
@@ -86,7 +94,7 @@ function writingMax(raw: Record<string, unknown>): number {
 
 function totalPoints(raw: Record<string, unknown>): number {
   let total = raw.writing ? writingMax(raw) : 0;
-  for (const k of ["listening", "reading", "grammar", "vocabulary"]) {
+  for (const k of ["listening", "reading", "grammar", "vocabulary", "mcq"]) {
     const s = raw[k] as { points?: unknown } | undefined;
     if (s) total += typeof s.points === "number" ? s.points : DEFAULT_SECTION_POINTS;
   }
@@ -253,7 +261,9 @@ export function TestEditor({
     : [];
 
   // IELTS (bands) or General English (points). Stored in the test content.
-  const format: ExamFormat = raw?.format === "general" ? "general" : "ielts";
+  const format: ExamFormat = raw?.format === "general" || raw?.format === "academic" ? raw.format : "ielts";
+  /** A course test: points and writing criteria instead of bands. */
+  const course = format !== "ielts";
 
   // A section switched off is kept here, so switching it back on restores the teacher's text.
   const removed = useRef<Partial<Record<SectionName, unknown>>>({});
@@ -285,11 +295,11 @@ export function TestEditor({
   /** IELTS ⇄ General English: the questions are replaced by a sample of the chosen type. */
   async function chooseFormat(next: ExamFormat) {
     if (next === format) return;
-    const untouched = content === SAMPLE_JSON || content === SAMPLE_GENERAL_JSON;
+    const untouched = Object.values(SAMPLES).includes(content);
     if (
       !untouched &&
       !(await ask({
-        message: fmt(t.switchConfirm, { type: next === "general" ? common.general : common.ielts }),
+        message: fmt(t.switchConfirm, { type: common[next] }),
         confirmLabel: t.switchType,
         cancelLabel: common.cancel,
         danger: true,
@@ -299,7 +309,7 @@ export function TestEditor({
     }
     removed.current = {};
     setImportInfo(null);
-    setContent(next === "general" ? SAMPLE_GENERAL_JSON : SAMPLE_JSON);
+    setContent(SAMPLES[next]);
   }
 
   /* ---------- import from Word / PDF ---------- */
@@ -405,11 +415,12 @@ export function TestEditor({
         <section className={cx(ui.card, "space-y-5 p-6")}>
           <fieldset>
             <legend className="mb-2 text-sm font-semibold text-slate-900">{t.examType}</legend>
-            <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label={t.examType}>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" role="radiogroup" aria-label={t.examType}>
               {(
                 [
                   ["ielts", common.ielts, t.ieltsHelp],
                   ["general", common.general, t.generalHelp],
+                  ["academic", common.academic, t.academicHelp],
                 ] as [ExamFormat, string, string][]
               ).map(([value, label, help]) => (
                 <label
@@ -474,7 +485,7 @@ export function TestEditor({
             </label>
           )}
 
-          {format === "general" && raw?.writing && typeof raw.writing === "object" ? (
+          {course && raw?.writing && typeof raw.writing === "object" ? (
             <label className="flex items-start gap-2 rounded-lg bg-indigo-50/60 p-3 text-sm text-slate-700 ring-1 ring-indigo-100">
               <input
                 type="checkbox"
@@ -492,12 +503,12 @@ export function TestEditor({
 
           <fieldset>
             <legend className="mb-2 text-sm font-semibold text-slate-900">{t.onComputer}</legend>
-            {format === "general" && (
+            {course && (
               <p className="mb-2 text-xs text-slate-500">{t.onComputerHelp}</p>
             )}
             <div className={cx("grid gap-3 sm:grid-cols-2", format === "general" && "lg:grid-cols-3")}>
               {OPTIONAL[format].map((key) => {
-                const help = format === "general" ? t.optional.general[key as keyof typeof t.optional.general] : t.optional.ielts[key as keyof typeof t.optional.ielts];
+                const help = (t.optional[format] as Partial<Record<SectionName, string>>)[key];
                 const label = fmt(t.sectionOnComputer, { section: LABEL[key] });
                 return (
                 <label
@@ -563,13 +574,13 @@ export function TestEditor({
             </fieldset>
           )}
 
-          {raw && format === "general" && SECTION_ORDER.some((k) => raw[k]) && (
+          {raw && course && SECTION_ORDER.some((k) => raw[k]) && (
             <fieldset>
               <legend className="mb-2 text-sm font-semibold text-slate-900">
                 {t.points} <span className="font-normal text-slate-500">{t.pointsHint}</span>
               </legend>
               <div className="flex flex-wrap items-end gap-3">
-                {(["listening", "reading", "grammar", "vocabulary"] as const)
+                {(["listening", "reading", "grammar", "vocabulary", "mcq"] as const)
                   .filter((k) => raw[k] && typeof raw[k] === "object")
                   .map((k) => {
                     const pts = (raw[k] as { points?: unknown }).points;
@@ -747,9 +758,9 @@ export function TestEditor({
           <div className="p-6">
             <h2 className="text-sm font-semibold text-slate-900">{t.importTitle}</h2>
             <p className="mt-1 text-sm text-slate-500">
-              {format === "general" ? t.importGeneral : t.importIelts}{" "}
+              {{ ielts: t.importIelts, general: t.importGeneral, academic: t.importAcademic }[format]}{" "}
               <a href={TEMPLATE_FILE[format]} download className="font-semibold text-indigo-600 hover:text-indigo-500">
-                {fmt(t.downloadTemplate, { type: format === "general" ? common.general : common.ielts })}
+                {fmt(t.downloadTemplate, { type: common[format] })}
               </a>
             </p>
             <label
@@ -855,8 +866,9 @@ export function TestEditor({
                   check.counts.reading && fmt(t.countReading, { n: check.counts.reading }),
                   check.counts.grammar && fmt(t.countGrammar, { n: check.counts.grammar }),
                   check.counts.vocabulary && fmt(t.countVocabulary, { n: check.counts.vocabulary }),
+                  check.counts.mcq && fmt(t.countMcq, { n: check.counts.mcq }),
                   check.counts.writing && fmt(t.countWriting, { n: check.counts.writing }),
-                  format === "general" && raw && fmt(t.pointsTotal, { n: totalPoints(raw) }),
+                  course && raw && fmt(t.pointsTotal, { n: totalPoints(raw) }),
                   check.counts.speaking && fmt(t.countSpeaking, { n: check.counts.speaking }),
                 ]
                   .filter(Boolean)

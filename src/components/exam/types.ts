@@ -30,7 +30,7 @@ export type WritingData = {
   tasks: { prompt: string; imageUrl?: string; minWords: number; maxWords?: number }[];
 };
 
-/** General English Grammar / Vocabulary: groups of questions, no passage or audio. */
+/** Grammar / Vocabulary / Multiple Choice: groups of questions, no passage or audio. */
 export type QuestionsData = {
   parts: { title: string; groups: PublicGroup[] }[];
 };
@@ -65,7 +65,7 @@ export type ExamProps = {
   optionOrder?: Record<string, number[]>;
   /** Times the student has already left the exam page in this attempt. */
   leftCount?: number;
-  /** "ielts" or "general" (General English course test). */
+  /** "ielts", or a course test: "general" (General English) or "academic" (Academic English). */
   format: ExamFormat;
   /** Short help in the student's interface language on the instructions screen (absent when it is English). */
   help?: { title: string; text: string; timer: string };
@@ -82,6 +82,7 @@ export const PREFIX: Record<SectionKey, string> = {
   reading: "R",
   grammar: "G",
   vocabulary: "V",
+  mcq: "M",
   writing: "W",
   speaking: "S",
 };

@@ -19,14 +19,17 @@
  */
 import { cleanLine, GROUP_RE, type ImportResult, minutesIn, splitAnswers } from "./template";
 
-type Sec = "listening" | "reading" | "grammar" | "vocabulary" | "writing";
-const SECTION_ORDER: Sec[] = ["listening", "reading", "grammar", "vocabulary", "writing"];
-const DEFAULT_MINUTES: Record<Sec, number> = { listening: 20, reading: 25, grammar: 15, vocabulary: 15, writing: 30 };
+type Sec = "listening" | "reading" | "grammar" | "vocabulary" | "mcq" | "writing";
+const SECTION_ORDER: Sec[] = ["listening", "reading", "grammar", "vocabulary", "mcq", "writing"];
+/** What multiple choice is worth in an Academic English test when the document does not say (with writing: 100). */
+const ACADEMIC_MCQ_POINTS = 80;
+const DEFAULT_MINUTES: Record<Sec, number> = { listening: 20, reading: 25, grammar: 15, vocabulary: 15, mcq: 40, writing: 30 };
 const SECTION_NAME: Record<Sec, string> = {
   listening: "Listening",
   reading: "Reading",
   grammar: "Grammar",
   vocabulary: "Vocabulary",
+  mcq: "Multiple Choice",
   writing: "Writing",
 };
 
@@ -45,6 +48,48 @@ export const GENERAL_TEMPLATE_NOTES = [
   "# 9. Correct answers go in an ANSWER KEY at the end (as below), or after a question: = answer, or a * after the correct option.",
   "#    You can also leave them out and fill them in in the editor. Paper-only parts (rules, draft space) are skipped.",
 ];
+
+export const ACADEMIC_TEMPLATE_NOTES = [
+  "# HOW TO USE THIS TEMPLATE — lines starting with # are notes and are ignored. You can delete them.",
+  "# 1. The test has two sections: MULTIPLE CHOICE and WRITING. You can set their points and minutes in the heading or in the editor.",
+  "# 2. Number the questions yourself (1, 2, 3 …). Put the options A, B, C, D under each question, one per line or on one line. Use ___ for a gap.",
+  "# 3. Writing: the task text, then a line like Write 150-200 words, then the marking criteria.",
+  "# 4. Correct answers go in an ANSWER KEY at the end (as below), or put a * after the correct option. You can also fill them in in the editor.",
+];
+
+/** The same test as SAMPLE_ACADEMIC, as a teacher would type it. */
+export const ACADEMIC_TEMPLATE_SAMPLE = `ACADEMIC ENGLISH — MIDTERM TEST
+
+SECTION 1. MULTIPLE CHOICE (80 points, 40 minutes)
+Choose the correct answer, A, B, C or D.
+1. Which sentence is the most suitable for an academic essay?
+A) Kids nowadays are always on their phones.
+B) Many young people use smartphones every day.
+C) I think phones are awesome!
+D) Phones? Everybody's got one.
+2. The results were unexpected; ___, the researchers repeated the experiment.
+A) therefore	B) although	C) because	D) despite
+3. What does a thesis statement do?
+A) It lists the sources.
+B) It gives the main idea of the essay.
+C) It repeats the title.
+D) It thanks the reader.
+4. The study ___ that sleep improves memory.
+A) suggest	B) suggesting	C) suggests	D) to suggest
+
+SECTION 2. WRITING (20 points, 40 minutes)
+Some people believe that university education should be free for everyone.
+To what extent do you agree or disagree? Give reasons and examples.
+Write 150-200 words.
+Writing criteria
+Task Achievement: _____ / 5 points
+Grammar: _____ / 5 points
+Vocabulary and Spelling: _____ / 5 points
+Punctuation: _____ / 5 points
+
+ANSWER KEY
+Multiple choice: 1 B, 2 A, 3 B, 4 C
+`;
 
 /** A sample in the template's format; it imports as a complete test. */
 export const GENERAL_TEMPLATE_SAMPLE = `ASSIGNMENT 1 — GENERAL ENGLISH
@@ -101,9 +146,9 @@ Write 70-100 words.
 Where did you go and who were you with? What did you do there? Why was it special?
 MARKER USE ONLY:
 Task Achievement: _____ / 5 points
-Organization & Coherence: _____ / 5 points
-Vocabulary Use: _____ / 5 points
-Grammar & Sentence Accuracy: _____ / 5 points
+Grammar: _____ / 5 points
+Vocabulary and Spelling: _____ / 5 points
+Punctuation: _____ / 5 points
 
 ANSWER KEY
 Listening: 1 B, 2 C, 3 B, 4 C, 5 A
@@ -116,12 +161,29 @@ Vocabulary: 1 bought, 2 took, 3 jar, 4 packet
 
 const SECTION_HEADING_RE =
   /^(?:(?:section|part|bo['‘’]?lim)\s*\d{0,2}\s*[.:)\-–—]?\s*)?(listening|reading|grammar|vocabulary|writing|speaking)\b(.*)$/i;
-const HEADING_WORDS = /\b(?:section|test|part|points?|pts|marks?|ball|min|mins|minutes?|daqiqa|daq|and|time)\b/gi;
+const HEADING_WORDS = /\b(?:questions?|section|test|part|points?|pts|marks?|ball|min|mins|minutes?|daqiqa|daq|and|time)\b/gi;
 const KEY_SECTION_RE =
   /^(?:(?:section|part)\s*\d{0,2}\s*[.:)\-–—]?\s*)?(listening|reading|grammar|vocabulary|writing)\b\s*(?:\([^)]*\))?\s*[:.\-–—]?\s*(.*)$/i;
+const ACADEMIC_HEADING_RE =
+  /^(?:(?:section|part|bo['‘’]?lim)\s*\d{0,2}\s*[.:)\-–—]?\s*)?(multiple[\s-]*choice|mcqs?|listening|reading|grammar|vocabulary|writing|speaking)\b(.*)$/i;
+const ACADEMIC_KEY_RE =
+  /^(?:(?:section|part)\s*\d{0,2}\s*[.:)\-–—]?\s*)?(multiple[\s-]*choice(?:\s+questions?)?|mcqs?|grammar|vocabulary|reading)\b\s*(?:\([^)]*\))?\s*[:.\-–—]?\s*(.*)$/i;
 const ANSWER_KEY_RE = /^(?:answer\s*key|answers|key|javoblar(?:\s*kaliti)?)\s*:?$/i;
-const MARKER_RE = /^(?:marker\s*use\s*only|for\s+(?:the\s+)?(?:teacher|marker)|draft\s*\/\s*notes)/i;
+const MARKER_RE = /^(?:marker\s*use\s*only|(?:writing|marking|assessment)\s+criteria|baholash\s+mezonlari|for\s+(?:the\s+)?(?:teacher|marker)|draft\s*\/\s*notes)/i;
 const RUBRIC_RE = /^(.{3,60}?)\s*:\s*[_.\s]*\/\s*(\d{1,3})\s*(?:points?|pts|marks?|ball)?\s*$/i;
+/** A looser criterion, read only under "Writing criteria": "2. Grammar- 5", "Task achievement 5 scores". */
+const LOOSE_RUBRIC_RE = /^(?:\d\s*[.)]\s*)?([a-z][^:/()\d]{2,58}?)\s*[:\-–—]?\s*(\d{1,2})\s*(?:points?|scores?|pts|marks?|ball)?\s*$/i;
+
+/** A marking criterion of the Writing section, or null. "Grammar" and "Vocabulary" can be criteria as well as sections. */
+function criterionOf(line: string, underCriteria: boolean): { name: string; max: number } | null {
+  const strict = RUBRIC_RE.exec(line);
+  if (strict) return { name: strict[1].replace(/^\d\s*[.)]\s*/, "").trim(), max: Number(strict[2]) };
+  if (!underCriteria || /^(?:section|part)\b/i.test(line)) return null;
+  const loose = LOOSE_RUBRIC_RE.exec(line);
+  // "Grammar 20 points" after the writing is the next section, not a criterion.
+  return loose && Number(loose[2]) >= 1 && Number(loose[2]) <= 10 ? { name: loose[1].trim(), max: Number(loose[2]) } : null;
+}
+
 const TASK_VERB_RE =
   /^(?:read|listen|write|complete|underline|circle|tick|choose|match|use|put|answer|fill|look|rewrite|correct|order|find|make|decide|label|mark|translate)\b/i;
 const QUESTION_RE = /^(\d{1,2})(?:\s*[.)]\s*|\s+)(.+)$/;
@@ -246,9 +308,26 @@ const titleCase = (s: string) =>
     ? s.toLowerCase().replace(/(^|\s|[-–—(])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase())
     : s;
 
-export function parseGeneralTemplate(text: string): ImportResult {
+/** The section a heading names. In Academic English every question section is the multiple-choice one. */
+function sectionOf(name: string, academic: boolean): Sec | "speaking" {
+  const key = name.toLowerCase();
+  if (/^(?:multiple|mcq)/.test(key)) return "mcq";
+  return academic && key !== "writing" && key !== "speaking" ? "mcq" : (key as Sec | "speaking");
+}
+
+/** "a) tea  b) coffee" → "A) tea  B) coffee": Academic papers often use small letters. */
+const capitalKeys = (raw: string) => raw.replace(/(^|\s)\(?([a-h])\)(?=\s*\S)/g, (_, a: string, k: string) => `${a}${k.toUpperCase()})`);
+
+/**
+ * `format` "academic" reads an Academic English test: multiple-choice questions (the heading may be missing)
+ * and a Writing section.
+ */
+export function parseGeneralTemplate(text: string, format: "general" | "academic" = "general"): ImportResult {
+  const academic = format === "academic";
+  const headingRe = academic ? ACADEMIC_HEADING_RE : SECTION_HEADING_RE;
+  const keyRe = academic ? ACADEMIC_KEY_RE : KEY_SECTION_RE;
   const warnings: string[] = [];
-  const rawLines = text.replace(/\r\n?/g, "\n").split("\n");
+  const rawLines = text.replace(/\r\n?/g, "\n").split("\n").map((l) => (academic ? capitalKeys(l) : l));
   const data: Partial<Record<Sec, SectionData>> = {};
   const preamble: string[] = [];
   const key: Partial<Record<Sec, Map<number, string>>> = {};
@@ -266,6 +345,12 @@ export function parseGeneralTemplate(text: string): ImportResult {
     return g;
   };
 
+  /** The next line with text is an option A, so line `i` is a question. */
+  const optionsFollow = (i: number): boolean => {
+    const next = rawLines.slice(i + 1).find((l) => cleanLine(l));
+    return next != null && splitOptions(next, "A", true) != null;
+  };
+
   for (let i = 0; i < rawLines.length; i++) {
     const raw = rawLines[i];
     const line = cleanLine(raw);
@@ -275,14 +360,15 @@ export function parseGeneralTemplate(text: string): ImportResult {
     // ---- Answer key at the end ----
     if (ANSWER_KEY_RE.test(line)) {
       mode = "key";
-      keySection = null;
+      // Only one section has a key, so its name may be left out.
+      keySection = academic ? "mcq" : null;
       continue;
     }
     if (mode === "key") {
       let rest = line;
-      const h = KEY_SECTION_RE.exec(line);
+      const h = keyRe.exec(line);
       if (h) {
-        keySection = h[1].toLowerCase() as Sec;
+        keySection = sectionOf(h[1], academic) as Sec;
         rest = h[2];
       }
       if (!rest) continue;
@@ -303,18 +389,27 @@ export function parseGeneralTemplate(text: string): ImportResult {
       continue;
     }
 
+    // ---- Writing criteria, before headings: "Grammar: ___ / 5 points" is one, not the Grammar section ----
+    if (section === "writing") {
+      const criterion = criterionOf(line, Boolean(data.writing?.writingDone));
+      if (criterion) {
+        if (!/total/i.test(criterion.name)) data.writing!.rubric.push(criterion);
+        continue;
+      }
+    }
+
     // ---- Section heading: "SECTION 1. LISTENING (20 points)" ----
-    const heading = line.length < 80 ? SECTION_HEADING_RE.exec(line) : null;
+    const heading = line.length < 80 ? headingRe.exec(line) : null;
     const isHeading =
       heading != null && !/[a-z]{2,}/i.test(heading[2].replace(HEADING_WORDS, " ").replace(/[\d\s.,:;()\-–—/]+/g, " "));
     if (heading && isHeading) {
-      const name = heading[1].toLowerCase();
+      const name = sectionOf(heading[1], academic);
       if (name === "speaking") {
-        warnings.push(`Line ${ln}: Speaking is not part of General English tests and was skipped.`);
+        warnings.push(`Line ${ln}: Speaking is not part of ${academic ? "Academic" : "General"} English tests and was skipped.`);
         section = null;
         continue;
       }
-      section = name as Sec;
+      section = name;
       if (data[section]) {
         warnings.push(`Line ${ln}: ${SECTION_NAME[section]} appears twice — the questions are added to the first one.`);
       }
@@ -327,6 +422,11 @@ export function parseGeneralTemplate(text: string): ImportResult {
       expected = (s.groups.flatMap((g) => g.questions).at(-1)?.n ?? 0) + 1;
       continue;
     }
+    // Academic papers often start with question 1 right away: a numbered line followed by an option A.
+    if (!section && academic && /^1(?:\s*[.)]\s*|\s+)\S/.test(line) && optionsFollow(i)) {
+      section = "mcq";
+      data.mcq ??= { groups: [], paragraphs: [], prompt: [], rubric: [] };
+    }
     if (!section) {
       // Exam rules and the cover page are for paper only; keep them to find the test's name.
       preamble.push(line);
@@ -338,11 +438,6 @@ export function parseGeneralTemplate(text: string): ImportResult {
     if (section === "writing") {
       if (MARKER_RE.test(line)) {
         s.writingDone = true;
-        continue;
-      }
-      const rubric = RUBRIC_RE.exec(line);
-      if (rubric) {
-        if (!/total/i.test(rubric[1])) s.rubric.push({ name: rubric[1].trim(), max: Number(rubric[2]) });
         continue;
       }
       if (s.writingDone) continue;
@@ -387,7 +482,8 @@ export function parseGeneralTemplate(text: string): ImportResult {
       let n = Number(qm[1]);
       // Tasks are numbered 1, 2 … inside a section, separately from the questions.
       const taskNext = (s.tasks ?? 0) + 1;
-      const looksLikeTask = TASK_VERB_RE.test(body) && !HAS_BLANK_RE.test(body) && !body.includes("□");
+      // "1. Choose the synonym of rapid." with options under it is a question, not a task.
+      const looksLikeTask = !(academic && optionsFollow(i)) && TASK_VERB_RE.test(body) && !HAS_BLANK_RE.test(body) && !body.includes("□");
       if (looksLikeTask && n === taskNext && (n !== expected || !g0 || g0.questions.length > 0)) {
         // "1 Underline / Circle the correct word or phrase." starts a new task.
         s.tasks = taskNext;
@@ -446,7 +542,7 @@ export function parseGeneralTemplate(text: string): ImportResult {
   }
 
   /* ---------- build the test ---------- */
-  const content: Record<string, unknown> = { format: "general" };
+  const content: Record<string, unknown> = { format };
   let missing = 0;
 
   const buildGroups = (sKey: Sec, groups: Group[]) => {
@@ -465,7 +561,9 @@ export function parseGeneralTemplate(text: string): ImportResult {
       const withOpts = g.questions.filter((q) => q.options.length);
       const last = g.questions[g.questions.length - 1];
       const matchingList =
-        g.options.length >= 2
+        sKey === "mcq"
+          ? null
+          : g.options.length >= 2
           ? g.options
           : withOpts.length === 1 && withOpts[0] === last && g.questions.length >= 2 && last.options.length >= 2
             ? last.options
@@ -510,6 +608,10 @@ export function parseGeneralTemplate(text: string): ImportResult {
           const prompt = (tick?.prompt ?? slash?.prompt ?? q.text).replace(BLANKS_RE, "___");
           return { kind: "mcq", q: { n: q.n, prompt, options: options.map((o) => o.text), answer: letter } };
         }
+        if (sKey === "mcq") {
+          warnings.push(`${SECTION_NAME[sKey]} ${q.n}: no options were found (A, B, C … under the question).`);
+          return { kind: "mcq", q: { n: q.n, prompt: q.text, options: options.map((o) => o.text), answer: "" } };
+        }
         if (!given) missing++;
         return {
           kind: "gap",
@@ -531,7 +633,8 @@ export function parseGeneralTemplate(text: string): ImportResult {
   for (const sKey of SECTION_ORDER) {
     const s = data[sKey];
     if (!s) continue;
-    const base = { durationMinutes: s.minutes ?? DEFAULT_MINUTES[sKey], ...(s.points ? { points: s.points } : {}) };
+    const pts = s.points ?? (sKey === "mcq" ? ACADEMIC_MCQ_POINTS : undefined);
+    const base = { durationMinutes: s.minutes ?? DEFAULT_MINUTES[sKey], ...(pts ? { points: pts } : {}) };
     if (sKey === "writing") {
       const prompt = s.prompt.join("\n").trim();
       if (!prompt) {

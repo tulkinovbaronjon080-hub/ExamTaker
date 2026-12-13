@@ -8,7 +8,7 @@ export type Role = (typeof ROLES)[number];
  * Exam order. A test only contains the sections taken on the computer.
  * Grammar and Vocabulary exist in General English tests only.
  */
-export const SECTIONS = ["listening", "reading", "grammar", "vocabulary", "writing", "speaking"] as const;
+export const SECTIONS = ["listening", "reading", "grammar", "vocabulary", "mcq", "writing", "speaking"] as const;
 export type SectionKey = (typeof SECTIONS)[number];
 
 export const users = sqliteTable("users", {
@@ -97,6 +97,8 @@ export type AttemptFeedback = {
   points?: Partial<Record<SectionKey, number>>;
   /** General English: the teacher's score for each writing criterion, in rubric order. */
   writingRubric?: number[];
+  /** The criteria those scores were given for: the test's criteria may have changed since. */
+  writingCriteria?: { name: string; max: number }[];
   /** General English: total points, once every section is marked. */
   total?: number;
   /** General English: the most points the test can give. */

@@ -17,7 +17,7 @@ import { loadAttemptWithTest } from "@/lib/attempts";
 import { requireUser } from "@/lib/auth";
 import { removeRecordings } from "@/lib/recordings";
 import { isEmailLogin, normalizeLogin, parseStudentList, STUDENT_ID } from "@/lib/students";
-import { generalTotal, isGeneral, overallFor, writingBand, writingRubric } from "@/lib/scoring";
+import { generalTotal, usesPoints, overallFor, writingBand, writingRubric } from "@/lib/scoring";
 import { testContentSchema } from "@/lib/test-schema";
 
 const staff = () => requireUser(["admin", "teacher"]);
@@ -174,7 +174,7 @@ export async function gradeAttempt(_prev: GradeState, formData: FormData): Promi
   if (attempt.status === "in_progress") return { error: t.errInProgress };
 
   // General English: writing is marked out of points with the test's criteria.
-  if (isGeneral(test.content) && test.content.writing) {
+  if (usesPoints(test.content) && test.content.writing) {
     const rubric = writingRubric(test.content);
     const scores: number[] = [];
     for (const [i, c] of rubric.entries()) {
@@ -194,6 +194,7 @@ export async function gradeAttempt(_prev: GradeState, formData: FormData): Promi
           ...attempt.feedback,
           points,
           writingRubric: scores,
+          writingCriteria: rubric,
           total: total ?? undefined,
           max,
           writingComment: String(formData.get("writingComment") ?? "").trim() || undefined,

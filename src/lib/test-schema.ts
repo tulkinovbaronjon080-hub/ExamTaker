@@ -141,6 +141,16 @@ const questionsSection = z.object({
     .max(10),
 });
 
+/** Academic English: multiple-choice questions only. */
+const mcqSection = z.object({
+  durationMinutes: z.number().int().min(1).max(180).default(40),
+  points,
+  parts: z
+    .array(z.object({ title: z.string().default(""), groups: z.array(mcqGroup).min(1) }))
+    .min(1)
+    .max(10),
+});
+
 const rubricCriterion = z.object({ name: z.string().min(1), max: z.number().int().min(1).max(100) });
 
 const writingSection = z.object({
@@ -185,8 +195,9 @@ const speakingSection = z.object({
     .max(3),
 });
 
-/** IELTS: bands 0–9. General English (university course tests): points per section, e.g. 5 × 20 = 100. */
-export const EXAM_FORMATS = ["ielts", "general"] as const;
+/** Academic English: multiple choice and writing only, marked in points like General English.
+ * IELTS: bands 0–9. General English (university course tests): points per section, e.g. 5 × 20 = 100. */
+export const EXAM_FORMATS = ["ielts", "general", "academic"] as const;
 export type ExamFormat = (typeof EXAM_FORMATS)[number];
 
 export const testContentSchema = z
@@ -197,6 +208,7 @@ export const testContentSchema = z
     reading: readingSection.optional(),
     grammar: questionsSection.optional(),
     vocabulary: questionsSection.optional(),
+    mcq: mcqSection.optional(),
     writing: writingSection.optional(),
     speaking: speakingSection.optional(),
   })
@@ -206,10 +218,22 @@ export const testContentSchema = z
       !content.reading &&
       !content.grammar &&
       !content.vocabulary &&
+      !content.mcq &&
       !content.writing &&
       !content.speaking
     ) {
       ctx.addIssue({ code: "custom", message: "A test needs at least one section." });
+    }
+    // The multiple-choice section belongs to Academic English, which has nothing else but Writing.
+    const academic = content.format === "academic";
+    for (const key of ["listening", "reading", "grammar", "vocabulary", "speaking", "mcq"] as const) {
+      if (content[key] && academic !== (key === "mcq")) {
+        ctx.addIssue({
+          code: "custom",
+          path: [key],
+          message: academic ? "An Academic English test has only Multiple Choice and Writing." : "Only Academic English tests have this section.",
+        });
+      }
     }
     if (content.speaking) {
       const seen = new Set<number>();
@@ -274,10 +298,11 @@ export const testContentSchema = z
     checkNumbers("reading", content.reading?.passages);
     checkNumbers("grammar", content.grammar?.parts);
     checkNumbers("vocabulary", content.vocabulary?.parts);
+    checkNumbers("mcq", content.mcq?.parts);
   });
 
 /** Sections made of question groups, marked automatically. */
-export const QUESTION_SECTIONS = ["listening", "reading", "grammar", "vocabulary"] as const;
+export const QUESTION_SECTIONS = ["listening", "reading", "grammar", "vocabulary", "mcq"] as const;
 export type QuestionSectionKey = (typeof QUESTION_SECTIONS)[number];
 
 export type TestContent = z.infer<typeof testContentSchema>;
@@ -296,7 +321,8 @@ export function groupsOf(content: TestContent, section: QuestionSectionKey): Que
     case "reading":
       return content.reading ? content.reading.passages.flatMap((p) => p.groups) : null;
     case "grammar":
-    case "vocabulary": {
+    case "vocabulary":
+    case "mcq": {
       const s = content[section];
       return s ? s.parts.flatMap((p) => p.groups) : null;
     }
@@ -343,6 +369,7 @@ export function countQuestions(content: TestContent) {
       : 0,
     grammar: questionNumbers(groupsOf(content, "grammar") ?? []).length,
     vocabulary: questionNumbers(groupsOf(content, "vocabulary") ?? []).length,
+    mcq: questionNumbers(groupsOf(content, "mcq") ?? []).length,
     writing: content.writing ? content.writing.tasks.length : 0,
     speaking: speakingNumbers(content).length,
   };

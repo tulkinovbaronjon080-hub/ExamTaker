@@ -7,10 +7,10 @@ import {
   generalSections,
   generalTotal,
   includedSkills,
-  isGeneral,
+  usesPoints,
   type MarkedQuestion,
   taskBand,
-  writingRubric,
+  markedRubric,
 } from "@/lib/scoring";
 import type { TestContent } from "@/lib/test-schema";
 import { fmt } from "@/i18n";
@@ -27,7 +27,7 @@ const LG_COLS: Record<number, string> = {
 
 /** Overall band plus one card per skill in this test (Writing/Speaking only when they were taken). */
 export async function ScoreCards({ attempt, content }: { attempt: Attempt; content: TestContent }) {
-  if (isGeneral(content)) return <PointCards attempt={attempt} content={content} />;
+  if (usesPoints(content)) return <PointCards attempt={attempt} content={content} />;
   const m = await getMessages();
   const t = m.results;
   const L = m.common.sections;
@@ -129,7 +129,7 @@ async function PointCards({ attempt, content }: { attempt: Attempt; content: Tes
 export async function ScoreStrip({ attempt, content }: { attempt: Attempt; content: TestContent }) {
   const m = await getMessages();
   const L = m.common.sections;
-  const items = isGeneral(content)
+  const items = usesPoints(content)
     ? []
     : [
         content.listening && { k: L.listening, v: attempt.listeningBand },
@@ -153,7 +153,7 @@ export async function ScoreStrip({ attempt, content }: { attempt: Attempt; conte
 
 /** Short result for tables: "83 / 100" (General English) or the overall band. */
 export function ResultCell({ attempt, content }: { attempt: Attempt; content: TestContent }) {
-  if (!isGeneral(content)) return <Band value={attempt.overallBand} />;
+  if (!usesPoints(content)) return <Band value={attempt.overallBand} />;
   const { total, max } = generalTotal(content, attempt.feedback.points ?? {});
   return (
     <span className="font-semibold text-slate-900 tabular-nums">
@@ -165,12 +165,12 @@ export function ResultCell({ attempt, content }: { attempt: Attempt; content: Te
 
 /** The L / R / W / S / Overall cells of a results table row. General English shows its total in "Overall". */
 export async function ScoreCells({ attempt, content }: { attempt: Attempt; content: TestContent }) {
-  if (isGeneral(content)) {
+  if (usesPoints(content)) {
     const m = await getMessages();
     return (
       <>
         <td colSpan={4} className={cx(ui.td, "text-center text-xs text-slate-500")}>
-          {m.common.general}
+          {m.common[content.format]}
         </td>
         <td className={cx(ui.td, "text-center whitespace-nowrap")}>
           <ResultCell attempt={attempt} content={content} />
@@ -300,9 +300,9 @@ export async function WritingReview({
       {content.writing.tasks.map((task, i) => {
         const text = attempt.answers[`W${i + 1}`] ?? "";
         const words = countWords(text);
-        const general = isGeneral(content);
+        const general = usesPoints(content);
         const scores = general ? undefined : i === 0 ? attempt.feedback.task1 : attempt.feedback.task2;
-        const rubric = general ? writingRubric(content) : [];
+        const rubric = general ? markedRubric(content, attempt.feedback) : [];
         const rubricScores = attempt.feedback.writingRubric;
         const tooLong = task.maxWords != null && words > task.maxWords;
         return (

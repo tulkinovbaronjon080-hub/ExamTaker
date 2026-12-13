@@ -1,4 +1,4 @@
-import type { CriteriaScores, SectionKey } from "@/db/schema";
+import type { AttemptFeedback, CriteriaScores, SectionKey } from "@/db/schema";
 import { groupsOf, QUESTION_SECTIONS, type QuestionGroup, type QuestionSectionKey, type TestContent } from "./test-schema";
 
 /** Normalise a typed answer: case-insensitive, trimmed, single spaces, no trailing full stop. */
@@ -164,9 +164,10 @@ export function needsTeacher(content: TestContent): boolean {
 /* General English: points instead of bands.                           */
 /* ------------------------------------------------------------------ */
 
-const ANSWER_PREFIX: Record<QuestionSectionKey, string> = { listening: "L", reading: "R", grammar: "G", vocabulary: "V" };
+const ANSWER_PREFIX: Record<QuestionSectionKey, string> = { listening: "L", reading: "R", grammar: "G", vocabulary: "V", mcq: "M" };
 
-export const isGeneral = (content: TestContent) => content.format === "general";
+/** Course tests (General English, Academic English) give points; IELTS gives bands. */
+export const usesPoints = (content: TestContent) => content.format === "general" || content.format === "academic";
 
 /** Each section is worth 20 points unless the teacher sets another value. */
 export const DEFAULT_SECTION_POINTS = 20;
@@ -174,13 +175,25 @@ export const DEFAULT_SECTION_POINTS = 20;
 /** Marking criteria used when a General English writing task has none of its own (4 × 5 = 20 points). */
 export const DEFAULT_RUBRIC = [
   { name: "Task Achievement", max: 5 },
-  { name: "Organization & Coherence", max: 5 },
-  { name: "Vocabulary Use", max: 5 },
-  { name: "Grammar & Sentence Accuracy", max: 5 },
+  { name: "Grammar", max: 5 },
+  { name: "Vocabulary and Spelling", max: 5 },
+  { name: "Punctuation", max: 5 },
 ];
 
 export function writingRubric(content: TestContent) {
   return content.writing?.rubric ?? DEFAULT_RUBRIC;
+}
+
+/** The criteria a writing's saved scores belong to (the test's own when it was marked before they were noted). */
+export function markedRubric(content: TestContent, feedback: AttemptFeedback) {
+  return feedback.writingCriteria ?? writingRubric(content);
+}
+
+/** The saved scores fit the criteria the test has now, name by name. */
+export function marksAreCurrent(content: TestContent, feedback: AttemptFeedback): boolean {
+  const then = markedRubric(content, feedback);
+  const now = writingRubric(content);
+  return then.length === now.length && then.every((c, i) => c.name === now[i].name && c.max === now[i].max);
 }
 
 /** Answers of one auto-marked section (null if the test does not have it). */

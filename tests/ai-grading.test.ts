@@ -15,7 +15,7 @@ import {
   wantsAiGrading,
   writingIsEmpty,
 } from "@/lib/ai-grading-core";
-import { SAMPLE_GENERAL, SAMPLE_TEST } from "@/lib/sample-test";
+import { SAMPLE_ACADEMIC, SAMPLE_GENERAL, SAMPLE_TEST } from "@/lib/sample-test";
 import { writingRubric } from "@/lib/scoring";
 import { testContentSchema } from "@/lib/test-schema";
 
@@ -80,7 +80,9 @@ describe("what AI is asked", () => {
     for (const c of rubric) expect(p).toContain(`${c.name} (maximum ${c.max})`);
     expect(p.match(/<\/student_text>/g)).toHaveLength(on.writing!.tasks.length);
     expect(p).toContain("The student wrote 7 words");
-    expect(systemPrompt("uz")).toContain("Uzbek");
+    expect(systemPrompt("uz", on)).toContain("Uzbek");
+    expect(systemPrompt("uz", on)).toContain("General English");
+    expect(systemPrompt("en", testContentSchema.parse(SAMPLE_ACADEMIC))).toContain("Academic English");
   });
 
   it("requires a score for every criterion", () => {

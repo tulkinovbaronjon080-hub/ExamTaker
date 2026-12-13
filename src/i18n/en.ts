@@ -35,11 +35,13 @@ export const en = {
       reading: "Reading",
       grammar: "Grammar",
       vocabulary: "Vocabulary",
+      mcq: "Multiple Choice",
       writing: "Writing",
       speaking: "Speaking",
     },
     ielts: "IELTS",
     general: "General English",
+    academic: "Academic English",
   },
 
   login: {
@@ -136,6 +138,7 @@ export const en = {
     examType: "Exam type",
     ieltsHelp: "Listening, Reading, Writing, Speaking · band scores 0–9",
     generalHelp: "University course test: Listening, Reading, Grammar, Vocabulary, Writing · points (e.g. 5 × 20 = 100)",
+    academicHelp: "Course test with two sections: Multiple Choice and Writing · points (e.g. 80 + 20 = 100)",
     switchConfirm:
       "Switch this test to {type}? The current questions are replaced with a sample — upload your file afterwards.",
     title: "Title",
@@ -161,6 +164,10 @@ export const en = {
         vocabulary: "Word forms, choose the correct word…",
         writing: "Students type the text; the teacher marks it with the criteria.",
       },
+      academic: {
+        mcq: "Questions with options A, B, C, D; marked automatically.",
+        writing: "Students type a text; it is marked with the criteria by a teacher or AI.",
+      },
     },
     jsonError: "The test content could not be read. Import the file again.",
     time: "Time for each section",
@@ -176,6 +183,8 @@ export const en = {
     importTitle: "Questions — import from Word or PDF",
     importGeneral:
       "Upload the test as it is printed for students (e.g. Assignment 3 Version A). Sections, tasks, questions, options, word limits and marking criteria are read automatically; paper-only parts are skipped.",
+    importAcademic:
+      "Upload the test with its multiple-choice questions (1, 2, 3 … with options A, B, C, D) and the writing task. Questions, options, the answer key, word limits and marking criteria are read automatically.",
     importIelts:
       "Write the test in Word using the template, then upload it. The sections, questions, answers and times are read from the file automatically.",
     downloadTemplate: "Download the {type} Word template",
@@ -196,6 +205,7 @@ export const en = {
     countReading: "{n, plural, one {# reading question} other {# reading questions}}",
     countGrammar: "{n, plural, one {# grammar question} other {# grammar questions}}",
     countVocabulary: "{n, plural, one {# vocabulary question} other {# vocabulary questions}}",
+    countMcq: "{n, plural, one {# multiple-choice question} other {# multiple-choice questions}}",
     countWriting: "{n, plural, one {# writing task} other {# writing tasks}}",
     countSpeaking: "{n, plural, one {# speaking question} other {# speaking questions}}",
     couldNotSave: "Couldn't save:",
@@ -453,6 +463,7 @@ export const en = {
     aiFailed: "AI could not mark this writing. Please mark it yourself.",
     aiCheck: "Check with AI",
     aiCheckAgain: "Check again with AI",
+    oldCriteria: "This writing was marked with the test’s earlier criteria, and the student still sees that score. Mark it again below or with AI to use the current ones.",
     leftPage: "The student left the exam page {n, plural, one {once} other {# times}} while a section was running (another tab or program).",
     retakeGiven: "The student may take this test again: this attempt doesn't count towards the limit.",
     retakeAllow: "Allow another attempt",
@@ -640,6 +651,7 @@ export const en = {
     reading: "",
     grammar: "",
     vocabulary: "",
+    mcq: "",
     writing: "",
     speaking: "",
     timer: "",

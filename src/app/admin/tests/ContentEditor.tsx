@@ -18,15 +18,17 @@ import type { ExamFormat } from "@/lib/test-schema";
 type Json = Record<string, unknown>;
 type Path = (string | number)[];
 type T = Messages["builder"];
-type SectionKey = "listening" | "reading" | "grammar" | "vocabulary" | "writing" | "speaking";
+type SectionKey = "listening" | "reading" | "grammar" | "vocabulary" | "mcq" | "writing" | "speaking";
 type GroupType = "mcq" | "tfng" | "ynng" | "gap" | "matching";
 
-const SECTION_ORDER: SectionKey[] = ["listening", "reading", "grammar", "vocabulary", "writing", "speaking"];
+const SECTION_ORDER: SectionKey[] = ["listening", "reading", "grammar", "vocabulary", "mcq", "writing", "speaking"];
 const GROUP_TYPES: GroupType[] = ["mcq", "tfng", "ynng", "gap", "matching"];
+/** Academic English has only multiple-choice questions. */
+const typesFor = (section: SectionKey): GroupType[] => (section === "mcq" ? ["mcq"] : GROUP_TYPES);
 const TF = ["TRUE", "FALSE", "NOT GIVEN"];
 const YN = ["YES", "NO", "NOT GIVEN"];
 /** Most parts / texts / tasks a section may have (as in the schema). */
-const LIMITS = { listening: 4, reading: 3, grammar: 10, vocabulary: 10, writing: 2, speaking: 3 };
+const LIMITS = { listening: 4, reading: 3, grammar: 10, vocabulary: 10, mcq: 10, writing: 2, speaking: 3 };
 /** The shared input style without its full width, so fields can sit side by side (each sets its own width). */
 const INPUT = ui.input.replace("block w-full ", "");
 
@@ -215,7 +217,7 @@ export function ContentEditor({
           {!active && <p className="text-sm text-slate-500">{t.empty}</p>}
           {active === "listening" && <ListeningEditor classroomAudio={classroomAudio} />}
           {active === "reading" && <ReadingEditor />}
-          {(active === "grammar" || active === "vocabulary") && <PartsEditor section={active} />}
+          {(active === "grammar" || active === "vocabulary" || active === "mcq") && <PartsEditor section={active} />}
           {active === "writing" && <WritingEditor />}
           {active === "speaking" && <SpeakingEditor />}
           {active && active !== "writing" && active !== "speaking" && <Renumber section={active} />}
@@ -449,7 +451,7 @@ function GroupsEditor({ path, section }: { path: Path; section: SectionKey }) {
           aria-label={t.type}
           className={cx(INPUT, "w-auto")}
         >
-          {GROUP_TYPES.map((x) => (
+          {typesFor(section).map((x) => (
             <option key={x} value={x}>
               {t.types[x]}
             </option>
@@ -488,7 +490,7 @@ function GroupEditor({ path, section, onRemove }: { path: Path; section: Section
             aria-label={t.type}
             className={cx(INPUT, "w-auto py-1.5 text-sm")}
           >
-            {GROUP_TYPES.map((x) => (
+            {typesFor(section).map((x) => (
               <option key={x} value={x}>
                 {t.types[x]}
               </option>
@@ -823,8 +825,8 @@ function ReadingEditor() {
   );
 }
 
-/** Grammar or Vocabulary: parts of questions without a text or audio. */
-function PartsEditor({ section }: { section: "grammar" | "vocabulary" }) {
+/** Grammar, Vocabulary or Multiple Choice: parts of questions without a text or audio. */
+function PartsEditor({ section }: { section: "grammar" | "vocabulary" | "mcq" }) {
   const { raw, t } = useEditor();
   const parts = useList([section, "parts"]);
   const next = Math.max(0, ...numbersIn(raw[section])) + 1;
@@ -881,7 +883,7 @@ function WritingEditor() {
           <MediaField path={["writing", "tasks", i, "imageUrl"]} label={t.image} kind="image" />
           <div className="flex flex-wrap gap-4">
             <NumberInput path={["writing", "tasks", i, "minWords"]} label={t.minWords} min={0} max={1000} />
-            {format === "general" && <NumberInput path={["writing", "tasks", i, "maxWords"]} label={t.maxWords} min={1} max={2000} />}
+            {format !== "ielts" && <NumberInput path={["writing", "tasks", i, "maxWords"]} label={t.maxWords} min={1} max={2000} />}
           </div>
         </Card>
       ))}
@@ -889,7 +891,7 @@ function WritingEditor() {
         <AddButton onClick={() => tasks.add({ prompt: "", minWords: format === "general" ? 70 : 150 })}>{t.addTask}</AddButton>
       )}
 
-      {format === "general" && (
+      {format !== "ielts" && (
         <Card title={t.rubric}>
           <p className="-mt-2 text-xs text-slate-500">{t.rubricHelp}</p>
           <ul className="space-y-2">

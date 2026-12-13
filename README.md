@@ -111,9 +111,16 @@ deletes it). Speaking recordings are 64 kbps, about 2.4 MB for 5 minutes. After 
 `src/db/schema.ts`, run `npx drizzle-kit generate` and commit the new migration.
 `npm run backup` is for the local SQLite setup; Turso keeps its own backups.
 
-## AI marking of writing (General English)
+## Exam types
 
-In the test editor, tick **AI marks the writing** for a General English test. When a
+- **IELTS**: Listening, Reading, Writing, Speaking; bands 0–9.
+- **General English**: Listening, Reading, Grammar, Vocabulary, Writing; points per section.
+- **Academic English**: Multiple Choice (marked automatically, 80 points unless you change it)
+  and Writing (by criteria, 20 points). Each type has its own Word template in the editor.
+
+## AI marking of writing (General and Academic English)
+
+In the test editor, tick **AI marks the writing** for a General or Academic English test. When a
 student submits, Google Gemini scores each criterion of the test and writes feedback;
 the result is labelled as AI's, and a teacher can change it at any time. IELTS writing
 and Speaking are still marked by a teacher.

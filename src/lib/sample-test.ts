@@ -351,9 +351,76 @@ export const SAMPLE_GENERAL: TestContent = {
     ],
     rubric: [
       { name: "Task Achievement", max: 5 },
-      { name: "Organization & Coherence", max: 5 },
-      { name: "Vocabulary Use", max: 5 },
-      { name: "Grammar & Sentence Accuracy", max: 5 },
+      { name: "Grammar", max: 5 },
+      { name: "Vocabulary and Spelling", max: 5 },
+      { name: "Punctuation", max: 5 },
+    ],
+  },
+};
+
+/** Academic English: multiple choice (80 points) and an essay (4 × 5 = 20 points). The Word template has the same test. */
+export const SAMPLE_ACADEMIC: TestContent = {
+  format: "academic",
+  mcq: {
+    durationMinutes: 40,
+    points: 80,
+    parts: [
+      {
+        title: "",
+        groups: [
+          {
+            type: "mcq",
+            instructions: "Choose the correct answer, A, B, C or D.",
+            questions: [
+              {
+                n: 1,
+                prompt: "Which sentence is the most suitable for an academic essay?",
+                options: [
+                  "Kids nowadays are always on their phones.",
+                  "Many young people use smartphones every day.",
+                  "I think phones are awesome!",
+                  "Phones? Everybody's got one.",
+                ],
+                answer: "B",
+              },
+              {
+                n: 2,
+                prompt: "The results were unexpected; ___, the researchers repeated the experiment.",
+                options: ["therefore", "although", "because", "despite"],
+                answer: "A",
+              },
+              {
+                n: 3,
+                prompt: "What does a thesis statement do?",
+                options: ["It lists the sources.", "It gives the main idea of the essay.", "It repeats the title.", "It thanks the reader."],
+                answer: "B",
+              },
+              {
+                n: 4,
+                prompt: "The study ___ that sleep improves memory.",
+                options: ["suggest", "suggesting", "suggests", "to suggest"],
+                answer: "C",
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  writing: {
+    durationMinutes: 40,
+    tasks: [
+      {
+        prompt: "Some people believe that university education should be free for everyone.\nTo what extent do you agree or disagree? Give reasons and examples.\nWrite 150-200 words.",
+        minWords: 150,
+        maxWords: 200,
+      },
+    ],
+    rubric: [
+      { name: "Task Achievement", max: 5 },
+      { name: "Grammar", max: 5 },
+      { name: "Vocabulary and Spelling", max: 5 },
+      { name: "Punctuation", max: 5 },
     ],
   },
 };

@@ -22,12 +22,13 @@ type Row = {
   answer: unknown;
 };
 
-type AutoSection = "listening" | "reading" | "grammar" | "vocabulary";
+type AutoSection = "listening" | "reading" | "grammar" | "vocabulary" | "mcq";
 const SECTIONS: [AutoSection, "parts" | "passages"][] = [
   ["listening", "parts"],
   ["reading", "passages"],
   ["grammar", "parts"],
   ["vocabulary", "parts"],
+  ["mcq", "parts"],
 ];
 const TF = ["TRUE", "FALSE", "NOT GIVEN"];
 const YN = ["YES", "NO", "NOT GIVEN"];

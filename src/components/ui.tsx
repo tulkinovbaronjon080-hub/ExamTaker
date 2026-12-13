@@ -25,6 +25,7 @@ export const SECTION_TONE = {
   reading: "bg-emerald-50 text-emerald-800 ring-emerald-200",
   grammar: "bg-rose-50 text-rose-800 ring-rose-200",
   vocabulary: "bg-teal-50 text-teal-800 ring-teal-200",
+  mcq: "bg-indigo-50 text-indigo-800 ring-indigo-200",
   writing: "bg-violet-50 text-violet-800 ring-violet-200",
   speaking: "bg-amber-50 text-amber-800 ring-amber-200",
 } as const;

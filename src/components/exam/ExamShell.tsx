@@ -24,9 +24,12 @@ const SECTION_NAME = {
   reading: "Reading",
   grammar: "Grammar",
   vocabulary: "Vocabulary",
+  mcq: "Multiple Choice",
   writing: "Writing",
   speaking: "Speaking",
 } as const;
+
+const FORMAT_NAME = { ielts: "IELTS Academic", general: "General English", academic: "Academic English" } as const;
 
 /** "Write 70–100 words." / "Write at least 250 words." */
 function wordLimit(task: { minWords: number; maxWords?: number }) {
@@ -959,6 +962,11 @@ function instructionsFor({ section, listening, writing }: ExamProps): string[] {
       "You can change your answers at any time until the time runs out.",
       review,
     ],
+    mcq: [
+      "Answer all the questions. Choose one option for each question.",
+      "You can change your answers at any time until the time runs out.",
+      review,
+    ],
     writing: [
       writing && writing.tasks.length > 1 ? "Answer both parts." : "Answer the task.",
       writing?.tasks[0] ? wordLimit(writing.tasks[0]) : "",
@@ -1005,7 +1013,7 @@ function IntroScreen(props: ExamProps) {
         <div className="rounded-2xl border border-exam-border bg-exam-panel p-6 shadow-sm sm:p-8">
           <h1 className="text-3xl font-bold">{SECTION_NAME[section]}</h1>
           <p className="mt-2 text-sm text-exam-subtle">
-            {format === "general" ? "General English" : "IELTS Academic"} · Section {props.sectionNumber} of{" "}
+            {FORMAT_NAME[format]} · Section {props.sectionNumber} of{" "}
             {props.totalSections}
           </p>
           <div className="mt-4 flex gap-6 text-sm">

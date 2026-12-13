@@ -34,11 +34,13 @@ export const uz: Messages = {
       reading: "Reading",
       grammar: "Grammar",
       vocabulary: "Vocabulary",
+      mcq: "Multiple Choice",
       writing: "Writing",
       speaking: "Speaking",
     },
     ielts: "IELTS",
     general: "General English",
+    academic: "Academic English",
   },
 
   login: {
@@ -135,6 +137,7 @@ export const uz: Messages = {
     examType: "Imtihon turi",
     ieltsHelp: "Listening, Reading, Writing, Speaking · 0–9 ball (band)",
     generalHelp: "Universitet kurs testi: Listening, Reading, Grammar, Vocabulary, Writing · ballar (masalan, 5 × 20 = 100)",
+    academicHelp: "Ikki bo‘limli kurs testi: Multiple Choice va Writing · ballar (masalan, 80 + 20 = 100)",
     switchConfirm: "Testni {type} turiga o‘tkazasizmi? Hozirgi savollar namuna bilan almashtiriladi — keyin faylingizni yuklang.",
     title: "Nomi",
     titlePlaceholder: "Mock Test 3 — Academic",
@@ -159,6 +162,10 @@ export const uz: Messages = {
         vocabulary: "So‘z shakllari, to‘g‘ri so‘zni tanlash…",
         writing: "Talabalar matn yozadi; o‘qituvchi mezonlar bo‘yicha baholaydi.",
       },
+      academic: {
+        mcq: "A, B, C, D variantli savollar; avtomatik tekshiriladi.",
+        writing: "Talabalar matn yozadi; mezonlar bo‘yicha o‘qituvchi yoki AI baholaydi.",
+      },
     },
     jsonError: "Test mazmunini o‘qib bo‘lmadi. Faylni qaytadan import qiling.",
     time: "Har bir bo‘lim vaqti",
@@ -174,6 +181,8 @@ export const uz: Messages = {
     importTitle: "Savollar — Word yoki PDF’dan yuklash",
     importGeneral:
       "Testni talabalarga chop etilgan holida yuklang (masalan, Assignment 3 Version A). Bo‘limlar, topshiriqlar, savollar, variantlar, so‘z chegarasi va baholash mezonlari avtomatik o‘qiladi; faqat qog‘oz uchun qismlar o‘tkazib yuboriladi.",
+    importAcademic:
+      "Multiple choice savollari (1, 2, 3 … va A, B, C, D variantlari) hamda writing topshirig‘i bor faylni yuklang. Savollar, variantlar, javoblar kaliti, so‘z chegarasi va baholash mezonlari avtomatik o‘qiladi.",
     importIelts:
       "Testni Word’da shablon asosida yozing va yuklang. Bo‘limlar, savollar, javoblar va vaqt fayldan avtomatik o‘qiladi.",
     downloadTemplate: "{type} Word shablonini yuklab olish",
@@ -194,6 +203,7 @@ export const uz: Messages = {
     countReading: "{n} ta reading savoli",
     countGrammar: "{n} ta grammar savoli",
     countVocabulary: "{n} ta vocabulary savoli",
+    countMcq: "{n} ta multiple choice savoli",
     countWriting: "{n} ta writing topshirig‘i",
     countSpeaking: "{n} ta speaking savoli",
     couldNotSave: "Saqlab bo‘lmadi:",
@@ -451,6 +461,7 @@ export const uz: Messages = {
     aiFailed: "AI bu writing’ni baholay olmadi. Iltimos, o‘zingiz baholang.",
     aiCheck: "AI bilan tekshirish",
     aiCheckAgain: "AI bilan qayta tekshirish",
+    oldCriteria: "Bu writing testning avvalgi mezonlari bo‘yicha baholangan va talaba hozircha o‘sha ballni ko‘radi. Yangi mezonlar bo‘yicha baholash uchun quyida qaytadan ball qo‘ying yoki AI bilan tekshiring.",
     leftPage: "Talaba bo‘lim davomida imtihon sahifasidan {n} marta chiqqan (boshqa tab yoki dasturga o‘tgan).",
     retakeGiven: "Talaba bu testni qayta topshira oladi: bu urinish cheklovga hisoblanmaydi.",
     retakeAllow: "Qayta topshirishga ruxsat",
@@ -638,6 +649,7 @@ export const uz: Messages = {
     reading: "Matnni o‘qing va savollarga javob bering. Matndagi so‘zlarni belgilab (highlight) qo‘yishingiz mumkin.",
     grammar: "To‘g‘ri variantni tanlang yoki javobni katakka yozing. Gap yozish so‘ralsa, to‘liq gapni yozing.",
     vocabulary: "To‘g‘ri variantni tanlang yoki so‘zni yozing. Imloga e’tibor bering — javoblar avtomatik tekshiriladi.",
+    mcq: "Har bir savolga bitta to‘g‘ri variantni tanlang. Vaqt tugaguncha javobni o‘zgartirishingiz mumkin.",
     writing: "Matningizni katakka ingliz tilida yozing. So‘zlar soni pastda ko‘rinib turadi.",
     speaking: "Avval mikrofonni tekshiring. Savolni o‘qing, “Start recording” tugmasini bosing va ingliz tilida javob bering.",
     timer: "Vaqt Start tugmasini bosganingizda boshlanadi. Vaqt tugasa, javoblaringiz avtomatik topshiriladi.",

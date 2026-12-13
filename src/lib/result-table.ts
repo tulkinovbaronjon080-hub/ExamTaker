@@ -1,5 +1,5 @@
 import { ATTEMPT_STATUSES, type Attempt, type AttemptStatus } from "@/db/schema";
-import { generalSections, generalTotal, includedSkills, isGeneral } from "./scoring";
+import { generalSections, generalTotal, includedSkills, usesPoints } from "./scoring";
 import type { TestContent } from "./test-schema";
 import { dayIn, startOfDay } from "./time";
 
@@ -95,6 +95,7 @@ const SECTION_LABEL: Record<string, string> = {
   reading: "Reading",
   grammar: "Grammar",
   vocabulary: "Vocabulary",
+  mcq: "Multiple Choice",
   writing: "Writing",
   speaking: "Speaking",
 };
@@ -129,7 +130,7 @@ const baseCells = (r: ResultRow): Cell[] => [
  * General English: points per section, total and percentage. Only the test's own sections appear.
  */
 export function resultTable(content: TestContent, rows: ResultRow[]): ResultTable {
-  if (isGeneral(content)) {
+  if (usesPoints(content)) {
     const sections = generalSections(content);
     const { max } = generalTotal(content, {});
     const columns: Column[] = [

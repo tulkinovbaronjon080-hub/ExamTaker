@@ -11,7 +11,7 @@ import { loadAttemptWithTest } from "@/lib/attempts";
 import { aiConfigured } from "@/lib/ai-grading";
 import { aiJob, canAskAi } from "@/lib/ai-grading-core";
 import { requireUser } from "@/lib/auth";
-import { isGeneral, markSection, writingRubric } from "@/lib/scoring";
+import { usesPoints, markSection, marksAreCurrent, writingRubric } from "@/lib/scoring";
 import { QUESTION_SECTIONS } from "@/lib/test-schema";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { AiCheckButton } from "../AiCheckButton";
@@ -39,8 +39,9 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
     const m = markSection(test.content, s, attempt.answers);
     return m ? [{ section: s, marked: m }] : [];
   });
-  const general = isGeneral(test.content);
+  const general = usesPoints(test.content);
   const aiQueued = aiConfigured() && aiJob(attempt, test.content) != null;
+  const criteriaChanged = general && attempt.feedback.writingRubric != null && !marksAreCurrent(test.content, attempt.feedback);
   const askAi = aiConfigured() && canAskAi(attempt, test.content);
 
   return (
@@ -112,6 +113,9 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
               {aiQueued ? t.aiPending : attempt.feedback.ai?.status === "done" ? t.aiGraded : t.aiFailed}
             </p>
           )}
+          {criteriaChanged && (
+            <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">{t.oldCriteria}</p>
+          )}
           {askAi && (
             <AiCheckButton
               attemptIds={[attempt.id]}
@@ -134,7 +138,8 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
               attemptId={attempt.id}
               writingTasks={test.content.writing?.tasks.length ?? 0}
               hasSpeaking={Boolean(test.content.speaking)}
-              feedback={attempt.feedback}
+              // Scores given for other criteria would land on the wrong lines: start empty instead.
+              feedback={criteriaChanged ? { ...attempt.feedback, writingRubric: undefined } : attempt.feedback}
               speakingBand={attempt.speakingBand}
               rubric={general && test.content.writing ? writingRubric(test.content) : undefined}
               waiting={others.n}

@@ -66,10 +66,25 @@ describe("General English importer", () => {
     expect(c.writing!.tasks[0].prompt).not.toMatch(/MARKER/);
     expect(c.writing!.rubric).toEqual([
       { name: "Task Achievement", max: 5 },
-      { name: "Organization & Coherence", max: 5 },
-      { name: "Vocabulary Use", max: 5 },
-      { name: "Grammar & Sentence Accuracy", max: 5 },
+      { name: "Grammar", max: 5 },
+      { name: "Vocabulary and Spelling", max: 5 },
+      { name: "Punctuation", max: 5 },
     ]);
+  });
+
+  it("reads criteria written as a plain list, even when they are named like sections", () => {
+    const list = "Writing criteria.\n1. Task achievement 5 scores\n2. Grammar- 5\n3. Vocabulary and Spelling-5\n4. Punctuation-5\n";
+    const text = GENERAL_TEMPLATE_SAMPLE.replace(/MARKER USE ONLY:[\s\S]*?(?=ANSWER KEY)/, `${list}\n`);
+    const plain = parseGeneralTemplate(text);
+    expect(plain.warnings).toEqual([]);
+    const t = testContentSchema.parse(plain.content);
+    expect(t.writing!.rubric).toEqual([
+      { name: "Task achievement", max: 5 },
+      { name: "Grammar", max: 5 },
+      { name: "Vocabulary and Spelling", max: 5 },
+      { name: "Punctuation", max: 5 },
+    ]);
+    expect(t.grammar).toEqual(c.grammar);
   });
 
   it("leaves answers for the editor when the paper has no key", () => {

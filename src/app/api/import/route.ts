@@ -59,7 +59,8 @@ export async function POST(request: Request) {
   }
 
   // The exam type chosen in the editor decides how the document is read.
-  const general = form?.get("format") === "general";
-  const result = general ? parseGeneralTemplate(extracted.text) : parseTestTemplate(extracted.text);
+  const format = form?.get("format");
+  const result =
+    format === "general" || format === "academic" ? parseGeneralTemplate(extracted.text, format) : parseTestTemplate(extracted.text);
   return Response.json({ ...result, notes: [...extracted.notes, ...(result.notes ?? [])] });
 }

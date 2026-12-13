@@ -1,5 +1,5 @@
 import type { Attempt, SectionKey } from "@/db/schema";
-import { generalSections, generalTotal, includedSkills, isGeneral, markSection } from "./scoring";
+import { generalSections, generalTotal, includedSkills, usesPoints, markSection } from "./scoring";
 import { QUESTION_SECTIONS, type QuestionSectionKey, type TestContent } from "./test-schema";
 
 /**
@@ -54,7 +54,7 @@ export function testStats(content: TestContent, attempts: Attempt[]): TestStats 
   const done = attempts.filter((a) => a.status !== "in_progress");
   const summary: ScoreSummary[] = [];
 
-  if (isGeneral(content)) {
+  if (usesPoints(content)) {
     for (const s of generalSections(content)) {
       summary.push(summarize(s.key, s.max, done.map((a) => a.feedback.points?.[s.key])));
     }

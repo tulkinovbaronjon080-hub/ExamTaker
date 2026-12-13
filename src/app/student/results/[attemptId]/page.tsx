@@ -9,7 +9,7 @@ import { dateFormatter, getLocale, getMessages } from "@/i18n/server";
 import { aiGradingPending, scheduleAiGrading } from "@/lib/ai-grading";
 import { loadAttemptWithTest } from "@/lib/attempts";
 import { requireUser } from "@/lib/auth";
-import { isGeneral, markSection } from "@/lib/scoring";
+import { usesPoints, markSection } from "@/lib/scoring";
 import { QUESTION_SECTIONS } from "@/lib/test-schema";
 
 export const metadata: Metadata = { title: "Results" };
@@ -37,7 +37,7 @@ export default async function ResultsPage({ params }: PageProps<"/student/result
     return m ? [{ section: s, marked: m }] : [];
   });
   const fb = attempt.feedback;
-  const general = isGeneral(test.content);
+  const general = usesPoints(test.content);
   // The section the student did best in, to end the test on what went well before the list of answers.
   const best = marked
     .map((m) => ({ section: m.section, c: m.marked.filter((q) => q.isCorrect).length, t: m.marked.length }))

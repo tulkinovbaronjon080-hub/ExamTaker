@@ -10,12 +10,12 @@ import { StartTestForm } from "./StartTestForm";
 import { fmt } from "@/i18n";
 import { dateFormatter, getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
-import { formatPoints, generalTotal, isGeneral } from "@/lib/scoring";
+import { formatPoints, generalTotal, usesPoints } from "@/lib/scoring";
 import { countQuestions } from "@/lib/test-schema";
 
 export const metadata: Metadata = { title: "My tests" };
 
-const SECTIONS = ["listening", "reading", "grammar", "vocabulary", "writing", "speaking"] as const;
+const SECTIONS = ["listening", "reading", "grammar", "vocabulary", "mcq", "writing", "speaking"] as const;
 
 export default async function StudentDashboard() {
   const [user, m, formatDate] = await Promise.all([requireUser(), getMessages(), dateFormatter()]);
@@ -70,15 +70,15 @@ export default async function StudentDashboard() {
           : null;
   const finished = mine.filter((m) => m.attempt.status !== "in_progress");
   const bands = finished
-    .filter((m) => !isGeneral(m.content))
+    .filter((m) => !usesPoints(m.content))
     .map((m) => m.attempt.overallBand ?? null)
     .filter((b): b is number => b != null);
-  const showBand = bands.length > 0 || available.some(({ test }) => !isGeneral(test.content));
+  const showBand = bands.length > 0 || available.some(({ test }) => !usesPoints(test.content));
   // Latest result: "83 / 100" for a General English test, otherwise the overall band.
   const latest = finished[0];
   const latestResult = !latest
     ? "—"
-    : isGeneral(latest.content)
+    : usesPoints(latest.content)
       ? (() => {
           const { total, max } = generalTotal(latest.content, latest.attempt.feedback.points ?? {});
           return total != null ? `${formatPoints(total)} / ${formatPoints(max)}` : "—";

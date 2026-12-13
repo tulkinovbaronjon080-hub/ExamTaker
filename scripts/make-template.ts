@@ -7,7 +7,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Document, Packer, Paragraph, Tab, TextRun } from "docx";
-import { GENERAL_TEMPLATE_NOTES, GENERAL_TEMPLATE_SAMPLE } from "../src/lib/import/general";
+import { ACADEMIC_TEMPLATE_NOTES, ACADEMIC_TEMPLATE_SAMPLE, GENERAL_TEMPLATE_NOTES, GENERAL_TEMPLATE_SAMPLE } from "../src/lib/import/general";
 import { TEMPLATE_NOTES, testToTemplate } from "../src/lib/import/template";
 import { SAMPLE_SPEAKING, SAMPLE_TEST } from "../src/lib/sample-test";
 import { testContentSchema } from "../src/lib/test-schema";
@@ -70,4 +70,9 @@ void write("general-english-template.docx", "General English test template", [
   ...GENERAL_TEMPLATE_NOTES,
   "",
   ...GENERAL_TEMPLATE_SAMPLE.split("\n"),
+]);
+void write("academic-english-template.docx", "Academic English test template", [
+  ...ACADEMIC_TEMPLATE_NOTES,
+  "",
+  ...ACADEMIC_TEMPLATE_SAMPLE.split("\n"),
 ]);

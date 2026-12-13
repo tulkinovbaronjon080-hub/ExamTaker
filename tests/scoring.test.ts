@@ -13,6 +13,8 @@ import {
   markListening,
   markReading,
   markSection,
+  markedRubric,
+  marksAreCurrent,
   needsTeacher,
   normalizeAnswer,
   overallBand,
@@ -147,6 +149,13 @@ describe("General English points", () => {
     const sections = generalSections(general);
     expect(sections.map((s) => s.key)).toEqual(["listening", "reading", "grammar", "vocabulary", "writing"]);
     expect(sections.every((s) => s.max === 20)).toBe(true);
+  });
+
+  it("keeps old scores under the criteria they were given for", () => {
+    const old = [{ name: "Organization", max: 5 }];
+    expect(markedRubric(general, { writingRubric: [4], writingCriteria: old })).toEqual(old);
+    expect(marksAreCurrent(general, { writingRubric: [4], writingCriteria: old })).toBe(false);
+    expect(marksAreCurrent(general, { writingCriteria: writingRubric(general) })).toBe(true);
   });
 
   it("uses the default rubric when the test has none", () => {

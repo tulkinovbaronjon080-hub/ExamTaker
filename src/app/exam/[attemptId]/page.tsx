@@ -55,7 +55,7 @@ export default async function ExamPage({ params }: PageProps<"/exam/[attemptId]"
     props.help = { title: h.title, text: classroom ? h.listeningClassroom : h[section], timer: h.timer };
   }
 
-  if ((section === "grammar" || section === "vocabulary") && content[section]) {
+  if ((section === "grammar" || section === "vocabulary" || section === "mcq") && content[section]) {
     props.questions = {
       parts: content[section].parts.map((p, i) => ({ title: p.title || `Part ${i + 1}`, groups: stripAnswers(p.groups) })),
     };

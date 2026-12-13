@@ -5,7 +5,7 @@ import { type Attempt, attempts, SECTIONS, type SectionKey, type Test, tests } f
 import {
   autoPoints,
   generalTotal,
-  isGeneral,
+  usesPoints,
   listeningBand,
   markListening,
   markReading,
@@ -23,6 +23,7 @@ export const SECTION_PREFIX: Record<SectionKey, string> = {
   reading: "R",
   grammar: "G",
   vocabulary: "V",
+  mcq: "M",
   writing: "W",
   speaking: "S",
 };
@@ -69,7 +70,7 @@ function finalScores(attempt: Attempt, content: TestContent) {
   const rRaw = r?.filter((q) => q.isCorrect).length ?? null;
   const lBand = l && lRaw != null ? listeningBand(lRaw, l.length) : null;
   const rBand = r && rRaw != null ? readingBand(rRaw, r.length) : null;
-  if (isGeneral(content)) {
+  if (usesPoints(content)) {
     // General English: points per section instead of bands; Writing/Speaking points come from the teacher.
     const points = { ...attempt.feedback.points, ...autoPoints(content, attempt.answers) };
     const { total, max } = generalTotal(content, points);

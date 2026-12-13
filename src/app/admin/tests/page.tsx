@@ -74,7 +74,7 @@ export default async function TestsPage() {
                   {t.title}
                 </Link>
                 <p className="mt-0.5 text-xs text-slate-600">
-                  {t.content.format === "general" ? m.common.general : m.common.ielts} · {tt.colAttempts}: {n} ·{" "}
+                  {m.common[t.content.format ?? "ielts"]} · {tt.colAttempts}: {n} ·{" "}
                   {formatDate(t.updatedAt)}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
@@ -82,6 +82,7 @@ export default async function TestsPage() {
                   {c.reading > 0 && <SectionChip section="reading">R · {c.reading}Q</SectionChip>}
                   {c.grammar > 0 && <SectionChip section="grammar">G · {c.grammar}Q</SectionChip>}
                   {c.vocabulary > 0 && <SectionChip section="vocabulary">V · {c.vocabulary}Q</SectionChip>}
+                  {c.mcq > 0 && <SectionChip section="mcq">MCQ · {c.mcq}</SectionChip>}
                   {c.writing > 0 && <SectionChip section="writing">W · {fmt(tt.tasks, { n: c.writing })}</SectionChip>}
                   {c.speaking > 0 && <SectionChip section="speaking">S · {c.speaking}Q</SectionChip>}
                 </div>
@@ -116,12 +117,13 @@ export default async function TestsPage() {
                     </td>
                     <td className={ui.td}>
                       <div className="flex flex-wrap gap-1.5">
-                        <Badge>{t.content.format === "general" ? m.common.general : m.common.ielts}</Badge>
+                        <Badge>{m.common[t.content.format ?? "ielts"]}</Badge>
                         {c.listening > 0 && <SectionChip section="listening">L · {c.listening}Q</SectionChip>}
                         {c.reading > 0 && <SectionChip section="reading">R · {c.reading}Q</SectionChip>}
                         {c.grammar > 0 && <SectionChip section="grammar">G · {c.grammar}Q</SectionChip>}
                         {c.vocabulary > 0 && <SectionChip section="vocabulary">V · {c.vocabulary}Q</SectionChip>}
-                        {c.writing > 0 && <SectionChip section="writing">W · {fmt(tt.tasks, { n: c.writing })}</SectionChip>}
+                        {c.mcq > 0 && <SectionChip section="mcq">MCQ · {c.mcq}</SectionChip>}
+                  {c.writing > 0 && <SectionChip section="writing">W · {fmt(tt.tasks, { n: c.writing })}</SectionChip>}
                         {c.speaking > 0 && <SectionChip section="speaking">S · {c.speaking}Q</SectionChip>}
                       </div>
                     </td>
