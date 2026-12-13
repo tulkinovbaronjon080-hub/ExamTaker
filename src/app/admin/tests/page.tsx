@@ -8,20 +8,23 @@ import { fmt } from "@/i18n";
 import { dateFormatter, getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { countQuestions } from "@/lib/test-schema";
+import { BinButtons } from "./BinButtons";
 import { PreviewButton } from "./PreviewButton";
 import { PublishToggle } from "./PublishToggle";
 
 export const metadata: Metadata = { title: "Tests" };
 
 export default async function TestsPage() {
-  const [, m, formatDate] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), dateFormatter()]);
+  const [me, m, formatDate] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), dateFormatter()]);
   const tt = m.tests;
-  const rows = await db
+  const all = await db
     .select({ test: tests, attempts: count(attempts.id) })
     .from(tests)
     .leftJoin(attempts, eq(attempts.testId, tests.id))
     .groupBy(tests.id)
     .orderBy(desc(tests.updatedAt));
+  const rows = all.filter((r) => !r.test.deletedAt);
+  const bin = all.filter((r) => r.test.deletedAt);
   // Students in a test right now, so hiding it can say who is affected.
   const liveRows = await db
     .select({ testId: attempts.testId, n: count(attempts.id) })
@@ -142,6 +145,29 @@ export default async function TestsPage() {
           </table>
         </div>
         </>
+      )}
+      {bin.length > 0 && (
+        <details className={cx(ui.card, "mt-6 p-5")}>
+          <summary className="cursor-pointer font-semibold text-slate-900">{fmt(tt.bin, { n: bin.length })}</summary>
+          <p className="mt-1 text-sm text-slate-600">{tt.binHelp}</p>
+          <ul className="mt-3 divide-y divide-slate-100">
+            {bin.map(({ test: t, attempts: n }) => (
+              <li key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <span className="min-w-0">
+                  <span className="block font-medium text-slate-900">{t.title}</span>
+                  <span className="text-xs text-slate-600">
+                    {tt.colAttempts}: {n} · {fmt(tt.binSince, { date: formatDate(t.deletedAt) })}
+                  </span>
+                </span>
+                <BinButtons
+                  testId={t.id}
+                  canPurge={me.role === "admin"}
+                  labels={{ restore: tt.restore, purge: tt.purge, confirm: fmt(tt.purgeConfirm, { title: t.title, n }), cancel: m.common.cancel }}
+                />
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </>
   );

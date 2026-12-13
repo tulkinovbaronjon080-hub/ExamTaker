@@ -4,7 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { type Role, type User, users } from "@/db/schema";
-import { homeFor, SESSION_COOKIE, SESSION_MAX_AGE, signSession, verifySession } from "./session-token";
+import { homeFor, SESSION_COOKIE, sessionMaxAge, signSession, verifySession } from "./session-token";
 
 export type CurrentUser = Pick<User, "id" | "name" | "login" | "role" | "mustChangePassword">;
 
@@ -94,7 +94,7 @@ export async function startSession(user: Pick<User, "id" | "role">) {
     sameSite: "lax",
     secure: await overHttps(),
     path: "/",
-    maxAge: SESSION_MAX_AGE,
+    maxAge: sessionMaxAge(user.role),
   });
 }
 

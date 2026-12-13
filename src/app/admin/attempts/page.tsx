@@ -1,4 +1,4 @@
-import { desc } from "drizzle-orm";
+import { desc, isNull } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ScoreCells } from "@/components/results";
@@ -62,18 +62,30 @@ function AiState({
   );
 }
 
+/** Submissions on one page of the list. */
+const PAGE_SIZE = 100;
+
 export default async function AttemptsPage({ searchParams }: PageProps<"/admin/attempts">) {
   const [, m, formatDate] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), dateFormatter()]);
   const t = m.submissions;
   // Attempts whose time ran out while the student was away join the list as submitted.
   await closeExpiredAttempts();
   await sweepAiGrading(await getLocale());
-  const filters = parseResultFilters(await searchParams);
+  const query = await searchParams;
+  const filters = parseResultFilters(query);
   const [rows, testList, groups] = await Promise.all([
-    findResults(filters, 200),
-    db.select({ id: tests.id, title: tests.title }).from(tests).orderBy(desc(tests.createdAt)),
+    findResults(filters),
+    db.select({ id: tests.id, title: tests.title }).from(tests).where(isNull(tests.deletedAt)).orderBy(desc(tests.createdAt)),
     studentGroups(),
   ]);
+  // The buttons work on everything the filters match; the table shows it a page at a time.
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const page = Math.min(pages, Math.max(1, Math.floor(Number(query.page)) || 1));
+  const shown = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pageHref = (n: number) => {
+    const q = filtersToQuery(filters);
+    return `/admin/attempts${q}${q ? "&" : "?"}page=${n}`;
+  };
   // Writings in this list that AI can (re)check, and those already in its queue.
   const ai = aiConfigured();
   const ask = ai ? rows.filter((r) => canAskAi(r.attempt, r.content)) : [];
@@ -275,7 +287,7 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
         <>
         {/* Phones: who, which test, the result and the Grade link; the section scores from sm up. */}
         <ul className="space-y-2 sm:hidden">
-          {rows.map(({ attempt: a, testTitle, content, studentName }) => (
+          {shown.map(({ attempt: a, testTitle, content, studentName }) => (
             <li key={a.id}>
               <Link href={`/admin/attempts/${a.id}`} className={cx(ui.card, "flex items-center gap-3 p-4 hover:bg-slate-50")}>
                 <span className="min-w-0 flex-1">
@@ -321,7 +333,7 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {rows.map(({ attempt: a, testTitle, content, studentName, studentLogin, studentGroup, photoAt }) => (
+              {shown.map(({ attempt: a, testTitle, content, studentName, studentLogin, studentGroup, photoAt }) => (
                 <tr key={a.id} className="hover:bg-slate-50/60">
                   <td className={ui.td}>
                     {photoAt && (
@@ -370,6 +382,23 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
             </tbody>
           </table>
         </div>
+        <nav aria-label={t.pages} className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-600">
+          <p>{fmt(t.pageRange, { from: (page - 1) * PAGE_SIZE + 1, to: (page - 1) * PAGE_SIZE + shown.length, all: rows.length })}</p>
+          {pages > 1 && (
+            <span className="flex gap-2">
+              {page > 1 && (
+                <Link href={pageHref(page - 1)} className={cx(ui.btn, ui.btnSecondary)}>
+                  {t.pagePrev}
+                </Link>
+              )}
+              {page < pages && (
+                <Link href={pageHref(page + 1)} className={cx(ui.btn, ui.btnSecondary)}>
+                  {t.pageNext}
+                </Link>
+              )}
+            </span>
+          )}
+        </nav>
         </>
       )}
     </>

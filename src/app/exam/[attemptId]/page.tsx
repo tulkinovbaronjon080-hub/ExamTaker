@@ -4,14 +4,15 @@ import { CameraWatch } from "@/components/exam/CameraWatch";
 import { ExamShell } from "@/components/exam/ExamShell";
 import { PhotoGate } from "@/components/exam/PhotoGate";
 import type { ExamProps } from "@/components/exam/types";
-import { availableSections, loadAttemptWithTest, SECTION_PREFIX, sectionDeadline, serverNow, syncExpiredSections } from "@/lib/attempts";
+import { availableSections, isLate, loadAttemptWithTest, SECTION_PREFIX, sectionDeadline, serverNow, syncExpiredSections } from "@/lib/attempts";
 import { getLocale, getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { photoMissing } from "@/lib/exam-photo";
 import { optionOrder } from "@/lib/exam-rules";
 import { groupsOf, QUESTION_SECTIONS, type QuestionSectionKey, stripAnswers } from "@/lib/test-schema";
 
-export const metadata: Metadata = { title: "Exam" };
+// The browser must not offer to translate the exam.
+export const metadata: Metadata = { title: "Exam", other: { google: "notranslate" } };
 
 /** Time for the AI marking that runs after the response is sent (see lib/ai-grading.ts). */
 export const maxDuration = 120;
@@ -24,7 +25,7 @@ export default async function ExamPage({ params }: PageProps<"/exam/[attemptId]"
 
   const content = row.test.content;
   // If the candidate left while a section was running, close the sections whose time is over.
-  const attempt = await syncExpiredSections(row.attempt, content);
+  const attempt = await syncExpiredSections(row.attempt, content, isLate(row.attempt, row.test, user.role));
   if (attempt.status !== "in_progress" || !attempt.currentSection) {
     redirect(`/student/results/${attempt.id}`);
   }

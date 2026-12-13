@@ -66,6 +66,24 @@ export function availability(rules: TestRules, studentGroup: string | null, used
   return { state: "open", needsCode: Boolean(rules.accessCode), used, max: rules.maxAttempts };
 }
 
+/** Time allowed for the instructions screens between sections once a test has closed. */
+export const BREAKS_MS = 30 * 60_000;
+
+/**
+ * A student who began before the closing time may finish, but not stop between two sections (no clock runs there)
+ * and go on at home the next day: after closing, or once the test is hidden, they have the length of the whole test
+ * since they began, plus some time for the instructions.
+ */
+export function tooLateToContinue(
+  test: { published: boolean; closesAt: Date | null },
+  startedAt: Date,
+  totalMs: number,
+  now = new Date(),
+): boolean {
+  const closed = !test.published || (test.closesAt != null && now > test.closesAt);
+  return closed && now.getTime() > startedAt.getTime() + totalMs + BREAKS_MS;
+}
+
 /** The code a student typed matches the test's code (case and spaces don't matter). */
 export function codeMatches(expected: string | null, given: string): boolean {
   if (!expected) return true;

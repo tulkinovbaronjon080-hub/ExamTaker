@@ -28,6 +28,8 @@ const DEMO_USERS = [
 ];
 
 async function main() {
+  // Preview builds share the live database: only the production build may change it.
+  if (process.env.VERCEL_ENV === "preview") return console.log("• preview build: database left alone");
   let adminId: number | undefined;
   for (const u of DEMO_USERS) {
     const [existing] = await db.select().from(users).where(eq(users.login, u.email));

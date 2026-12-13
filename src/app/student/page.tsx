@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ResultCell, ScoreCells } from "@/components/results";
@@ -43,7 +43,7 @@ export default async function StudentDashboard() {
       .select({ attempt: attempts, testTitle: tests.title, content: tests.content })
       .from(attempts)
       .innerJoin(tests, eq(attempts.testId, tests.id))
-      .where(and(eq(attempts.userId, user.id)))
+      .where(and(eq(attempts.userId, user.id), isNull(tests.deletedAt)))
       .orderBy(desc(attempts.startedAt)),
     db.select({ groupName: users.groupName }).from(users).where(eq(users.id, user.id)),
   ]);

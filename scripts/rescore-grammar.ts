@@ -11,18 +11,27 @@ import { attempts, tests } from "../src/db/schema";
 import { answerPieces, autoPoints, generalTotal, markSection, usesPoints } from "../src/lib/scoring";
 import { groupsOf } from "../src/lib/test-schema";
 
+/**
+ * Once, at the teacher's request (13 December 2026): an early version of the sentence rule and a key read as "or"
+ * had raised some Grammar points too far. Those submissions are brought down to today's marking. No effect later.
+ */
+const RULE_FIXED_AT = Date.parse("2026-12-13T13:10:00Z");
+const CORRECT_UNTIL = Date.parse("2026-12-14T19:00:00Z");
+
 async function main() {
+  // Preview builds share the live database: only the production build may change it.
+  if (process.env.VERCEL_ENV === "preview") return console.log("• preview build: database left alone");
   const client = createClient(databaseConfig());
   const db = drizzle(client);
   const rows = await db
-    .select({ id: attempts.id, answers: attempts.answers, feedback: attempts.feedback, content: tests.content, title: tests.title })
+    .select({ id: attempts.id, answers: attempts.answers, feedback: attempts.feedback, submittedAt: attempts.submittedAt, content: tests.content, title: tests.title })
     .from(attempts)
     .innerJoin(tests, eq(attempts.testId, tests.id))
     .where(ne(attempts.status, "in_progress"));
   let changed = 0;
   const report = new Map<string, number>();
   const count = (line: string) => report.set(line, (report.get(line) ?? 0) + 1);
-  for (const { id, answers, feedback, content, title } of rows) {
+  for (const { id, answers, feedback, submittedAt, content, title } of rows) {
     const groups = groupsOf(content, "grammar");
     const old = feedback.points?.grammar;
     if (!usesPoints(content) || !groups || old == null) continue;
@@ -47,14 +56,16 @@ async function main() {
         if (!m.isCorrect && m.given.trim() && answerPieces([q.answer].flat(), q.prompt)) count(`${title}: above today's marking, only a part of ${q.n} written`);
       }
     }
-    if (grammar <= old) continue;
+    const lower = grammar < old && Date.now() < CORRECT_UNTIL && submittedAt != null && submittedAt.getTime() < RULE_FIXED_AT;
+    if (grammar <= old && !lower) continue;
     const { max } = generalTotal(content, {});
     // The sections' points were changed after this submission: its other points are on the old scale.
     if (feedback.max != null && feedback.max !== max) {
       count(`${title}: left alone, the test's points have changed`);
       continue;
     }
-    count(`${title}: Grammar points to raise`);
+    count(`${title}: Grammar points to ${lower ? "lower" : "raise"}`);
+    if (lower) console.log(`  corrected: attempt ${id}, Grammar ${old} -> ${grammar}`);
     // Worked out in the database, so marks saved at this moment are not lost.
     const total = feedback.total == null ? sql`` : sql`, '$.total', round(json_extract(${attempts.feedback}, '$.total') + ${grammar - old}, 1)`;
     const updated = await db

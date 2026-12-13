@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, lt } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, lt, isNull } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ResultCell } from "@/components/results";
@@ -33,18 +33,20 @@ export default async function AdminOverview() {
   const [now, soon] = nextTwoDays();
   const [[students], [testCount], [awaiting], [live], closing, recent] = await Promise.all([
     db.select({ n: count() }).from(users).where(eq(users.role, "student")),
-    db.select({ n: count() }).from(tests),
+    db.select({ n: count() }).from(tests).where(isNull(tests.deletedAt)),
     // Students' attempts only (staff previews are not work for anyone).
     db
       .select({ n: count() })
       .from(attempts)
       .innerJoin(users, eq(attempts.userId, users.id))
-      .where(and(eq(attempts.status, "submitted"), eq(users.role, "student"))),
+      .innerJoin(tests, eq(attempts.testId, tests.id))
+      .where(and(eq(attempts.status, "submitted"), eq(users.role, "student"), isNull(tests.deletedAt))),
     db
       .select({ n: count() })
       .from(attempts)
       .innerJoin(users, eq(attempts.userId, users.id))
-      .where(and(eq(attempts.status, "in_progress"), eq(users.role, "student"))),
+      .innerJoin(tests, eq(attempts.testId, tests.id))
+      .where(and(eq(attempts.status, "in_progress"), eq(users.role, "student"), isNull(tests.deletedAt))),
     // Published tests that close in the next two days.
     db
       .select({ id: tests.id, title: tests.title, closesAt: tests.closesAt })
@@ -57,7 +59,7 @@ export default async function AdminOverview() {
       .from(attempts)
       .innerJoin(tests, eq(attempts.testId, tests.id))
       .innerJoin(users, eq(attempts.userId, users.id))
-      .where(eq(users.role, "student"))
+      .where(and(eq(users.role, "student"), isNull(tests.deletedAt)))
       .orderBy(desc(attempts.startedAt))
       .limit(8),
   ]);

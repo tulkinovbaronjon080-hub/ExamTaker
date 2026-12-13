@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BackLink, PageHeader } from "@/components/ui";
@@ -19,7 +19,7 @@ export default async function EditTestPage({ params }: PageProps<"/admin/tests/[
   const [, m] = await Promise.all([requireUser(["admin", "teacher"]), getMessages()]);
   const { testId } = await params;
   const [[test], groupOptions] = await Promise.all([
-    db.select().from(tests).where(eq(tests.id, Number(testId))).limit(1),
+    db.select().from(tests).where(and(eq(tests.id, Number(testId)), isNull(tests.deletedAt))).limit(1),
     studentGroups(),
   ]);
   if (!test) notFound();

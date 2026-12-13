@@ -2,7 +2,7 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { GoogleGenAI } from "@google/genai";
-import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, or, sql, isNull } from "drizzle-orm";
 import { io } from "next/cache";
 import { after } from "next/server";
 import { db } from "@/db";
@@ -70,13 +70,13 @@ export async function sweepAiGrading(locale: Locale): Promise<void> {
     .from(attempts)
     .innerJoin(tests, eq(attempts.testId, tests.id))
     .where(
-      or(
+      and(isNull(tests.deletedAt), or(
         and(
           eq(attempts.status, "submitted"),
           or(sql`json_extract(${tests.content}, '$.writing.aiGrading') = 1`, sql`json_extract(${attempts.feedback}, '$.ai.asked') = 1`),
         ),
         and(eq(attempts.status, "graded"), sql`json_extract(${attempts.feedback}, '$.aiAgain') is not null`),
-      ),
+      )),
     )
     .orderBy(asc(attempts.submittedAt));
   const now = Date.now();

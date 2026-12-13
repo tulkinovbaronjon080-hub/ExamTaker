@@ -1,7 +1,7 @@
 import "server-only";
-import { and, eq, isNotNull, isNull, ne, or } from "drizzle-orm";
+import { and, eq, isNull, ne, or } from "drizzle-orm";
 import { db } from "@/db";
-import { type Attempt, attempts, SECTIONS, type SectionKey, type Test, tests } from "@/db/schema";
+import { type Attempt, attempts, type Role, SECTIONS, type SectionKey, type Test, tests, users } from "@/db/schema";
 import {
   autoPoints,
   generalTotal,
@@ -13,6 +13,7 @@ import {
   overallFor,
   readingBand,
 } from "./scoring";
+import { tooLateToContinue } from "./exam-rules";
 import type { TestContent } from "./test-schema";
 
 /** Answers saved this long after the deadline are still accepted (slow networks). */
@@ -50,6 +51,12 @@ export function sectionDurationMs(content: TestContent, section: SectionKey): nu
 export function sectionDeadline(attempt: Attempt, content: TestContent): number | null {
   if (!attempt.currentSection || !attempt.sectionStartedAt) return null;
   return attempt.sectionStartedAt.getTime() + sectionDurationMs(content, attempt.currentSection);
+}
+
+/** The test has closed and this student's time for the whole of it is over (staff may try a test out at any time). */
+export function isLate(attempt: Attempt, test: Pick<Test, "published" | "closesAt" | "content">, role: Role): boolean {
+  const total = availableSections(test.content).reduce((ms, s) => ms + sectionDurationMs(test.content, s), 0);
+  return role === "student" && tooLateToContinue(test, attempt.startedAt, total);
 }
 
 export async function loadAttemptWithTest(attemptId: number): Promise<{ attempt: Attempt; test: Test } | null> {
@@ -132,12 +139,16 @@ export async function advanceSection(attempt: Attempt, content: TestContent): Pr
   return updated ?? (await loadAttemptWithTest(attempt.id))!.attempt;
 }
 
-/** Skip any sections whose time (plus grace) has fully run out, e.g. after the student closed the tab. */
-export async function syncExpiredSections(attempt: Attempt, content: TestContent): Promise<Attempt> {
+/**
+ * Skip any sections whose time (plus grace) has fully run out, e.g. after the student closed the tab.
+ * late (see isLate): sections not begun are skipped too, so the attempt is submitted with what it has.
+ */
+export async function syncExpiredSections(attempt: Attempt, content: TestContent, late = false): Promise<Attempt> {
   let current = attempt;
   for (let i = 0; i < SECTIONS.length; i++) {
     const deadline = sectionDeadline(current, content);
-    if (current.status !== "in_progress" || deadline == null || Date.now() <= deadline + SAVE_GRACE_MS) break;
+    const over = deadline == null ? late : Date.now() > deadline + SAVE_GRACE_MS;
+    if (current.status !== "in_progress" || !over) break;
     current = await advanceSection(current, content);
   }
   return current;
@@ -147,19 +158,23 @@ export async function syncExpiredSections(attempt: Attempt, content: TestContent
  * Close the sections whose time has run out for every attempt in progress, so a student who closed the
  * browser and never came back is not left "in progress" forever: when the last section has expired the
  * attempt is submitted (with the answers autosave kept) and reaches the grading list. A student waiting
- * on a section's instructions screen (its clock not started) is left alone and can still go on.
+ * on a section's instructions screen (its clock not started) can still go on, until the test has closed (see isLate).
  * Run when staff open Live, Submissions or the overview.
  */
 export async function closeExpiredAttempts(): Promise<void> {
   const running = await db
-    .select({ attempt: attempts, content: tests.content })
+    .select({ attempt: attempts, content: tests.content, published: tests.published, closesAt: tests.closesAt, role: users.role })
     .from(attempts)
     .innerJoin(tests, eq(attempts.testId, tests.id))
-    .where(and(eq(attempts.status, "in_progress"), isNotNull(attempts.sectionStartedAt)));
+    .innerJoin(users, eq(attempts.userId, users.id))
+    .where(eq(attempts.status, "in_progress"));
   const now = Date.now();
-  for (const { attempt, content } of running) {
+  for (const { attempt, content, published, closesAt, role } of running) {
+    // Opened but never begun: there is nothing to submit.
+    if (!attempt.sectionStartedAt && attempt.currentSection === availableSections(content)[0]) continue;
     const deadline = sectionDeadline(attempt, content);
-    if (deadline != null && now > deadline + SAVE_GRACE_MS) await syncExpiredSections(attempt, content);
+    const late = isLate(attempt, { published, closesAt, content }, role);
+    if (deadline == null ? late : now > deadline + SAVE_GRACE_MS) await syncExpiredSections(attempt, content, late);
   }
 }
 

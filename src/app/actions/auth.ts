@@ -25,9 +25,10 @@ const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 10);
 export type LoginState = { error?: string; login?: string };
 
 /** Wrong passwords allowed within the window before the login is locked for a while. */
-const MAX_FAILURES = 5;
+const MAX_FAILURES = 10;
 const WINDOW_MS = 15 * 60_000;
-const LOCK_MINUTES = 15;
+/** Short: someone may lock a classmate out on purpose just before the exam. */
+const LOCK_MINUTES = 5;
 
 /** Count a failed sign-in; returns true when this one locks the login. */
 async function recordFailure(login: string, previous: LoginFailure | undefined, now: Date): Promise<boolean> {

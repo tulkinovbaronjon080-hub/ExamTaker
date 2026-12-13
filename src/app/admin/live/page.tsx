@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, ne, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ne, type SQL, isNull } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AutoRefresh } from "@/components/AutoRefresh";
@@ -52,7 +52,7 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
   const group = typeof sp.group === "string" && sp.group ? sp.group : null;
 
   // Students only: a teacher trying the test out is not someone to watch.
-  const where: SQL[] = [eq(attempts.status, "in_progress"), eq(users.role, "student")];
+  const where: SQL[] = [eq(attempts.status, "in_progress"), eq(users.role, "student"), isNull(tests.deletedAt)];
   if (testId) where.push(eq(attempts.testId, testId));
   if (group) where.push(eq(users.groupName, group));
   const [y, mo, d] = dayIn(new Date()).split("-").map(Number);

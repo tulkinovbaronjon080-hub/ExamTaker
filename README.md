@@ -139,6 +139,18 @@ the length of the text; a **Punctuation** criterion gets full points instead of 
   do not allow the API in apps likely to be used by people under 18. Names and student
   IDs are not sent, but a student may write personal details in the text itself.
 
+## Closing time, and going on later
+
+A student who begins before **Closes** may finish the test: they have the length of the whole test since they began,
+plus 30 minutes for the instructions. After that the attempt is submitted as it is, so nobody can stop between two
+sections and go on at home. The same holds once a test is hidden. A test without a closing time that stays published
+has no such limit.
+
+## Deleted tests
+
+**Delete test** moves a test to the bin at the bottom of the Tests page, with its submissions. Staff can restore it
+(it comes back hidden from students); only an admin can delete it for good.
+
 ## Photo before the exam
 
 With **Photo with the camera at the start** ticked in a test's rules (on for new tests), a student must take one

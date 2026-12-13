@@ -2,7 +2,7 @@
 
 import { PASSWORD_MIN, TEMP_PASSWORD_MIN } from "@/lib/passwords";
 import bcrypt from "bcryptjs";
-import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, isNull } from "drizzle-orm";
 import { refresh, revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -137,12 +137,30 @@ export async function duplicateTest(testId: number) {
   redirect(`/admin/tests/${created.id}`);
 }
 
+/** Puts a test in the bin: it and its submissions disappear everywhere, and can be brought back from the Tests page. */
 export async function deleteTest(testId: number) {
   await staff();
+  await db.update(tests).set({ deletedAt: new Date(), published: false }).where(eq(tests.id, testId));
+  redirect("/admin/tests");
+}
+
+/** Back from the bin, hidden from students until someone publishes it. */
+export async function restoreTest(testId: number) {
+  await staff();
+  await db.update(tests).set({ deletedAt: null }).where(eq(tests.id, testId));
+  refresh();
+}
+
+/** Really gone, with every submission. Admins only, and only from the bin. */
+export async function purgeTest(testId: number) {
+  const me = await staff();
+  if (me.role !== "admin") return;
+  const [test] = await db.select({ deletedAt: tests.deletedAt }).from(tests).where(eq(tests.id, testId));
+  if (!test?.deletedAt) return;
   const gone = await db.delete(attempts).where(eq(attempts.testId, testId)).returning({ id: attempts.id });
   await db.delete(tests).where(eq(tests.id, testId));
   await removeRecordings(gone.map((a) => a.id));
-  redirect("/admin/tests");
+  refresh();
 }
 
 /* ------------------------------------------------------------------ */
@@ -155,7 +173,7 @@ const wholeBand = z.coerce.number().int().min(0).max(9);
 /** "Check with AI" on one submission, or on every one in the filtered list. */
 export async function requestAiCheck(attemptIds: number[]) {
   await staff();
-  const ids = z.array(z.number().int().positive()).max(200).safeParse(attemptIds);
+  const ids = z.array(z.number().int().positive()).max(5000).safeParse(attemptIds);
   if (!ids.success) return;
   await queueAiCheck(ids.data, await getLocale());
   refresh();
@@ -210,7 +228,8 @@ async function goToNextUngraded(after: number): Promise<never> {
     .select({ id: attempts.id })
     .from(attempts)
     .innerJoin(users, eq(attempts.userId, users.id))
-    .where(and(eq(attempts.status, "submitted"), ne(attempts.id, after), eq(users.role, "student")))
+    .innerJoin(tests, eq(attempts.testId, tests.id))
+    .where(and(eq(attempts.status, "submitted"), ne(attempts.id, after), eq(users.role, "student"), isNull(tests.deletedAt)))
     .orderBy(asc(attempts.submittedAt))
     .limit(1);
   redirect(next ? `/admin/attempts/${next.id}` : "/admin/attempts?status=submitted");

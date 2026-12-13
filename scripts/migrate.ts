@@ -12,6 +12,8 @@ import { migrate } from "drizzle-orm/libsql/migrator";
 import { databaseConfig } from "../src/db/connection";
 
 async function main() {
+  // Preview builds share the live database: only the production build may change it.
+  if (process.env.VERCEL_ENV === "preview") return console.log("• preview build: database left alone");
   const config = databaseConfig();
   if (config.url.startsWith("file:")) {
     console.log("• local database: skipped (use npm run db:push)");

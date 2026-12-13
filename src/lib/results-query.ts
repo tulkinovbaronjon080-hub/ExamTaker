@@ -1,25 +1,24 @@
 import "server-only";
-import { and, desc, eq, gte, lte, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { attemptPhotos, attempts, tests, users } from "@/db/schema";
 import type { ResultFilters } from "./result-table";
 
 /** Submissions matching the filters, newest first, with their test and student. */
-export async function findResults(f: ResultFilters, limit?: number) {
+export async function findResults(f: ResultFilters) {
   // Students only: staff trying a test out (a preview) never shows in results or exports.
-  const where: SQL[] = [eq(users.role, "student")];
+  const where: SQL[] = [eq(users.role, "student"), isNull(tests.deletedAt)];
   if (f.status) where.push(eq(attempts.status, f.status));
   if (f.testId) where.push(eq(attempts.testId, f.testId));
   if (f.group) where.push(eq(users.groupName, f.group));
   if (f.from) where.push(gte(attempts.startedAt, f.from));
   if (f.to) where.push(lte(attempts.startedAt, f.to));
 
-  const query = db
+  const rows = await db
     .select({
       attempt: attempts,
       testId: tests.id,
       testTitle: tests.title,
-      content: tests.content,
       studentName: users.name,
       studentLogin: users.login,
       studentGroup: users.groupName,
@@ -30,6 +29,15 @@ export async function findResults(f: ResultFilters, limit?: number) {
     .innerJoin(users, eq(attempts.userId, users.id))
     .leftJoin(attemptPhotos, eq(attemptPhotos.attemptId, attempts.id))
     .where(and(...where))
-    .orderBy(desc(attempts.startedAt));
-  return limit ? query.limit(limit) : query;
+    .orderBy(desc(attempts.startedAt), desc(attempts.id));
+
+  // Each test's questions once, not again with every submission.
+  const ids = [...new Set(rows.map((r) => r.testId))];
+  const contents = new Map(
+    ids.length ? (await db.select({ id: tests.id, content: tests.content }).from(tests).where(inArray(tests.id, ids))).map((x) => [x.id, x.content]) : [],
+  );
+  return rows.flatMap((r) => {
+    const content = contents.get(r.testId);
+    return content ? [{ ...r, content }] : [];
+  });
 }

@@ -14,7 +14,7 @@
     "backup": "tsx --env-file-if-exists=.env.local scripts/backup.ts",
     "setup": "npm run db:push && npm run db:seed",
     "db:migrate": "tsx scripts/migrate.ts",
-    "vercel-build": "tsx scripts/migrate.ts && tsx scripts/rescore-grammar.ts && tsx scripts/seed.ts && next build",
+    "vercel-build": "vitest run && tsx scripts/migrate.ts && tsx scripts/rescore-grammar.ts && tsx scripts/seed.ts && next build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

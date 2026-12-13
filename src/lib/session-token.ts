@@ -4,7 +4,8 @@ import type { Role } from "@/db/schema";
 /** Edge-safe session token helpers (used by proxy.ts and server code). */
 
 export const SESSION_COOKIE = "ielts_session";
-export const SESSION_MAX_AGE = 60 * 60 * 24 * 7; // 7 days
+/** Seconds a sign-in lasts. Students often share computers, so theirs ends the same day. */
+export const sessionMaxAge = (role: Role): number => (role === "student" ? 60 * 60 * 12 : 60 * 60 * 24 * 7);
 
 /** sid: students only — which sign-in this is, so a newer sign-in elsewhere replaces it. */
 export type SessionPayload = { uid: number; role: Role; sid?: string };
@@ -25,7 +26,7 @@ export async function signSession(payload: SessionPayload): Promise<string> {
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(String(payload.uid))
     .setIssuedAt()
-    .setExpirationTime(`${SESSION_MAX_AGE}s`)
+    .setExpirationTime(`${sessionMaxAge(payload.role)}s`)
     .sign(getSecret());
 }
 
@@ -36,6 +37,8 @@ export async function verifySession(token: string | undefined): Promise<SessionP
     const uid = Number(payload.sub);
     const role = payload.role as Role;
     if (!Number.isInteger(uid) || !["admin", "teacher", "student"].includes(role)) return null;
+    // Also for sign-ins made while students had the longer time.
+    if (!payload.iat || Date.now() / 1000 - payload.iat > sessionMaxAge(role)) return null;
     const sid = typeof payload.sid === "string" ? payload.sid : undefined;
     return { uid, role, sid };
   } catch {

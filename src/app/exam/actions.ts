@@ -15,6 +15,7 @@ import {
   advanceSection,
   availableSections,
   countsTowardsLimit,
+  isLate,
   loadAttemptWithTest,
   mergeAnswers,
   syncExpiredSections,
@@ -95,6 +96,8 @@ export async function beginSection(attemptId: number, section: SectionKey) {
   const { attempt, test, user } = await ownAttempt(attemptId);
   // The page shows the camera step first; this stops a request that skips it.
   if (await photoMissing(attempt, test, user.role)) return refresh();
+  // The test has closed: the page submits what there is.
+  if (isLate(attempt, test, user.role)) return refresh();
   if (attempt.status === "in_progress" && attempt.currentSection === section && !attempt.sectionStartedAt) {
     await db
       .update(attempts)

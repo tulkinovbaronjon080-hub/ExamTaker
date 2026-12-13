@@ -36,6 +36,13 @@
       "when": 1797165810136,
       "tag": "0004_camera_watch",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797169329418,
+      "tag": "0005_test_bin",
+      "breakpoints": true
     }
   ]
 }

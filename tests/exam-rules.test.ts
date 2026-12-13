@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availability, codeMatches, inGroups, optionOrder, parseGroups, type TestRules } from "@/lib/exam-rules";
+import { availability, codeMatches, inGroups, optionOrder, parseGroups, type TestRules, tooLateToContinue } from "@/lib/exam-rules";
 
 const rules = (over: Partial<TestRules> = {}): TestRules => ({
   maxAttempts: null,
@@ -72,5 +72,22 @@ describe("shuffled options", () => {
   it("differs between students", () => {
     const orders = new Set(Array.from({ length: 20 }, (_, i) => optionOrder(i, "R14", 4).join("")));
     expect(orders.size).toBeGreaterThan(5);
+  });
+});
+
+describe("going on after the test has closed", () => {
+  const start = new Date("2026-12-13T05:00:00Z");
+  const hour = 3_600_000;
+  const at = (h: number) => new Date(start.getTime() + h * hour);
+  const closing = { published: true, closesAt: at(1) };
+
+  it("lets a student who began in time finish the whole test", () => {
+    expect(tooLateToContinue(closing, start, 2 * hour, at(2.4))).toBe(false);
+    expect(tooLateToContinue(closing, start, 2 * hour, at(2.6))).toBe(true);
+  });
+  it("does the same when the test was hidden instead, and never hurries anyone while it is open", () => {
+    expect(tooLateToContinue({ published: false, closesAt: null }, start, hour, at(20))).toBe(true);
+    expect(tooLateToContinue({ published: true, closesAt: null }, start, hour, at(200))).toBe(false);
+    expect(tooLateToContinue({ published: true, closesAt: at(300) }, start, hour, at(200))).toBe(false);
   });
 });

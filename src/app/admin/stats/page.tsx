@@ -1,4 +1,4 @@
-import { and, desc, eq, ne, type SQL } from "drizzle-orm";
+import { and, desc, eq, ne, type SQL, isNull } from "drizzle-orm";
 import type { Metadata } from "next";
 import { cx, EmptyState, PageHeader, ui } from "@/components/ui";
 import { db } from "@/db";
@@ -28,7 +28,7 @@ export default async function StatsPage({ searchParams }: PageProps<"/admin/stat
   const group = typeof sp.group === "string" && sp.group ? sp.group : null;
 
   const [testList, groups] = await Promise.all([
-    db.select({ id: tests.id, title: tests.title, content: tests.content }).from(tests).orderBy(desc(tests.createdAt)),
+    db.select({ id: tests.id, title: tests.title, content: tests.content }).from(tests).where(isNull(tests.deletedAt)).orderBy(desc(tests.createdAt)),
     studentGroups(),
   ]);
   const test = testList.find((x) => x.id === Number(sp.test)) ?? testList[0];

@@ -411,7 +411,9 @@ export function ExamShell(props: ExamProps) {
     <div
       // The exam is in English whatever the interface language, so screen readers use an English voice here.
       lang="en"
-      className="exam-root flex h-dvh flex-col bg-exam-bg text-exam-fg"
+      // Nor may the browser translate it: the reading passage would no longer be in English.
+      translate="no"
+      className="exam-root notranslate flex h-dvh flex-col bg-exam-bg text-exam-fg"
       data-theme={settings.theme === "standard" ? undefined : settings.theme}
     >
       <Header
@@ -1183,12 +1185,34 @@ function WritingBox({
 }) {
   const words = countWords(value);
   const outside = words < minWords || (maxWords != null && words > maxWords);
+  // Only text taken from this answer may be pasted back (moving a sentence); nothing from outside.
+  const own = useRef("");
+  const [refused, setRefused] = useState(false);
+  const keepOwn = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const box = e.currentTarget;
+    own.current = box.value.slice(box.selectionStart, box.selectionEnd);
+  };
+  const sameText = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
   return (
     <div id={`task-${n}`} className="flex h-full flex-col p-3 sm:p-5">
       <textarea
         data-q={n}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => {
+          setRefused(false);
+          onChange(e.target.value);
+        }}
+        onCopy={keepOwn}
+        onCut={keepOwn}
+        onPaste={(e) => {
+          if (own.current && sameText(own.current, e.clipboardData.getData("text"))) return;
+          e.preventDefault();
+          setRefused(true);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setRefused(true);
+        }}
         onFocus={onFocus}
         spellCheck={false}
         autoCorrect="off"
@@ -1197,6 +1221,9 @@ function WritingBox({
         placeholder="Type your answer here…"
         className="min-h-0 flex-1 resize-none rounded-xl border border-exam-border bg-exam-panel p-4 text-base leading-relaxed focus:outline-2 focus:outline-exam-accent sm:p-5"
       />
+      <p role="alert" className="text-sm font-semibold text-exam-danger">
+        {refused && <span className="mt-2 block">Pasting text is not allowed. Type your answer yourself.</span>}
+      </p>
       <div className="mt-2 flex justify-between text-sm">
         <span className="text-exam-subtle">
           {maxWords ? `${minWords}–${maxWords} words` : `Minimum ${minWords} words`}

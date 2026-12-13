@@ -70,6 +70,8 @@ export const tests = sqliteTable("tests", {
   requirePhoto: integer("require_photo", { mode: "boolean" }),
   /** With requirePhoto: the camera stays on and warns a student who looks away, has a phone, … (null = no). */
   cameraWatch: integer("camera_watch", { mode: "boolean" }),
+  /** In the bin since then: hidden everywhere with its submissions, until it is restored or an admin deletes it. */
+  deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
   createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
