@@ -4,7 +4,7 @@
  * Runs on Vercel before every build; safe to run again.
  */
 import { createClient } from "@libsql/client";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { eq, ne, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/libsql";
 import { databaseConfig } from "../src/db/connection";
 import { attempts, tests } from "../src/db/schema";
@@ -27,36 +27,37 @@ async function main() {
     const old = feedback.points?.grammar;
     if (!usesPoints(content) || !groups || old == null) continue;
     count(`${title}: submissions`);
-    // Sentences still marked wrong, by question (never the student's name or text): shows gaps in the rule or the key.
+    // Sentences still marked wrong, by question, to show gaps in the rule or the key. Never a name; an answer is
+    // printed only when several students wrote the same one (see the end).
     const marked = new Map(markSection(content, "grammar", answers)!.map((m) => [m.n, m]));
     for (const q of groups.flatMap((g) => (g.type === "gap" ? g.questions : []))) {
       const m = marked.get(q.n)!;
-      if (!m.isCorrect && m.given.trim().split(/\s+/).length > 2) count(`${title}: sentence marked wrong, ${q.n}. "${q.prompt}" = "${m.correct}"`);
+      const said = m.given.trim().toLowerCase().replace(/\s+/g, " ").replace(/[.?!]+$/, "");
+      if (m.isCorrect || said.split(" ").length < 2) continue;
+      const line = `${title}: marked wrong, ${q.n}. "${q.prompt}" = "${m.correct}"`;
+      count(line);
+      count(`${line} <- ${said}`);
     }
     const grammar = autoPoints(content, answers).grammar!;
     if (grammar <= old) continue;
-    const { total, max } = generalTotal(content, { ...feedback.points, grammar });
+    const { max } = generalTotal(content, {});
     // The sections' points were changed after this submission: its other points are on the old scale.
     if (feedback.max != null && feedback.max !== max) {
       count(`${title}: left alone, the test's points have changed`);
       continue;
     }
+    count(`${title}: Grammar points to raise`);
+    // Worked out in the database, so marks saved at this moment are not lost.
+    const total = feedback.total == null ? sql`` : sql`, '$.total', round(json_extract(${attempts.feedback}, '$.total') + ${grammar - old}, 1)`;
     const updated = await db
       .update(attempts)
-      .set({
-        feedback:
-          total == null
-            ? sql`json_set(${attempts.feedback}, '$.points.grammar', ${grammar})`
-            : sql`json_set(${attempts.feedback}, '$.points.grammar', ${grammar}, '$.total', ${total})`,
-      })
-      // Skip it if someone saved new marks meanwhile; the next run picks it up.
-      .where(and(eq(attempts.id, id), sql`json_extract(${attempts.feedback}, '$.total') is ${feedback.total ?? null}`))
+      .set({ feedback: sql`json_set(${attempts.feedback}, '$.points.grammar', ${grammar}${total})` })
+      .where(eq(attempts.id, id))
       .returning({ id: attempts.id });
     changed += updated.length;
-    if (updated.length) count(`${title}: Grammar points raised`);
   }
   client.close();
-  for (const [line, n] of [...report].sort()) console.log(`  ${n} × ${line}`);
+  for (const [line, n] of [...report].sort()) if (n >= 3 || !line.includes(" <- ")) console.log(`  ${n} × ${line}`);
   console.log(`✓ grammar points brought up to date: ${changed}`);
 }
 

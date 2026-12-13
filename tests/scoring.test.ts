@@ -86,23 +86,41 @@ describe("markGroups", () => {
 
 describe("a sentence instead of the missing words", () => {
   const live = "My cousins ___ (live) in France. Now they live in Singapore.";
-  it("counts when the asked words are in it", () => {
-    expect(answerInSentence("My cousins lived in France.", "lived", live)).toBe(true);
-    expect(answerInSentence("My cousins lived (live) in France. Now they live in Singapore.", "lived", live)).toBe(true);
-    expect(answerInSentence("I didn’t visit the church", "didn't visit", "I ___ (not visit) the church.")).toBe(true);
-    expect(answerInSentence("They went by car", "went", "___ (they / go / by car)")).toBe(true);
-    expect(answerInSentence("We felt tired yesterday evening", "felt", "tired / felt / we / yesterday evening")).toBe(true);
-    expect(answerInSentence("What time did Tyler arrive?", "did arrive", "What time ___ Tyler ___ (arrive)?")).toBe(true);
-  });
-  it("does not count without them, in another form, or with the opposite meaning", () => {
-    expect(answerInSentence("My cousins live in France", "lived", live)).toBe(false);
-    expect(answerInSentence("Pia and Sophie chat chatted for hours", "chatted", "Pia and Sophie ___ (chat) for hours.")).toBe(false);
-    expect(answerInSentence("She is not a doctor", "is", "She ___ a doctor.")).toBe(false);
-    expect(answerInSentence("She has the dog and a cat", "a", "She has ___ dog and a cat.")).toBe(false);
-    expect(answerInSentence("We were at the theatre", "the", "We were at ___ home.")).toBe(true);
-    expect(answerInSentence("Arrive Tyler did", "did arrive", "What time ___ Tyler ___ (arrive)?")).toBe(false);
-    expect(answerInSentence("lived", "lived", live)).toBe(false); // the plain answer is matched elsewhere
-  });
+  const tyler = "What time ___ Tyler ___ (arrive)?";
+  const tylerKey = ["did arrive", "did...arrive", "did", "arrive"];
+  const born = "He ...... born in Argentina, he ...... born in Hungary. (be not, be)";
+  const yes: [string, string[], string][] = [
+    ["My cousins lived in France.", ["lived"], live],
+    ["My cousins lived (live) in France. Now they live in Singapore.", ["lived"], live],
+    ["I didn’t visit the church", ["didn't visit"], "I ___ (not visit) the church."],
+    ["I didn`t visit the church", ["didn't visit"], "I ___ (not visit) the church."],
+    ["What time did Tyler arrive?", tylerKey, tyler],
+    ["They went by car", ["went"], "They ..... by car (go)."],
+    ["They went by car", ["went"], "___ (they / go / by car)"],
+    ["We felt tired yesterday evening", ["felt"], "tired / felt / we / yesterday evening"],
+    ["He was not born in Argentina, he was born in Hungary", ["was", "wasn't"], born],
+    ["I did not cook yesterday, I ordered from the cafe nearby", ["didn't cook", "ordered"], "I....... cook yesterday, I ........ from the cafe nearby. (not do, order)"],
+    ["more tired", ["more"], "She’s _______________ (tired) in her new job than in her old job."],
+    ["Her tablet is more expensive than mine", ["more"], "Her tablet is _______________ (expensive) than mine."],
+    ["There isn't a swimming pool in the garden.", ["There is not a swimming pool in the garden"], "swimming pool in the garden (–)"],
+    ["Bethany buys a lot of vegetables", ["a lot of"], "Bethany buys many / a lot of vegetables. She’s very healthy."],
+  ];
+  it.each(yes)("accepts %s", (given, key, prompt) => expect(answerInSentence(given, key, prompt)).toBe(true));
+
+  const no: [string, string[], string][] = [
+    ["My cousins live in France", ["lived"], live],
+    ["Pia and Sophie chat chatted for hours", ["chatted"], "Pia and Sophie ___ (chat) for hours."],
+    ["She is not a doctor", ["is"], "She ___ a doctor."],
+    ["She isn't a doctor", ["is"], "She ___ a doctor."],
+    ["She has the dog and a cat", ["a"], "She has ___ dog and a cat."],
+    ["What time does Tyler arrive?", tylerKey, tyler],
+    ["What time Tyler arrived did?", tylerKey, tyler],
+    ["There is a swimming pool in the garden", ["There is not a swimming pool in the garden"], "swimming pool in the garden (–)"],
+    ["She's tireder in her new job", ["more"], "She’s _______________ (tired) in her new job than in her old job."],
+    ["", ["lived"], live],
+  ];
+  it.each(no)("refuses %s", (given, key, prompt) => expect(answerInSentence(given, key, prompt)).toBe(false));
+
   it("is only for Grammar", () => {
     const part = { durationMinutes: 5, parts: [{ title: "", groups: [{ type: "gap", instructions: "", questions: [{ n: 1, prompt: live, answer: "lived" }] }] }] };
     const c = testContentSchema.parse({ format: "general", grammar: part, vocabulary: part });

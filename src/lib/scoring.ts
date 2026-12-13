@@ -24,36 +24,51 @@ function acceptedAnswers(group: QuestionGroup, answer: string | string[]): strin
   return list.map(normalizeAnswer);
 }
 
-const wordsOf = (s: string): string[] => s.toLowerCase().replace(/[‘’]/g, "'").match(/[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu) ?? [];
-const isNegative = (w: string) => w === "not" || w === "never" || w === "cannot" || w.endsWith("n't");
+/** The words of a sentence; short and full forms are the same ("wasn't" = "was not", "there's" = "there is"). */
+const wordsOf = (s: string): string[] =>
+  s
+    .toLowerCase()
+    .replace(/[‘’`´ʻʼ′]/g, "'")
+    .replace(/\b(?:can't|cannot)\b/g, "can not")
+    .replace(/\bwon't\b/g, "will not")
+    .replace(/n't\b/g, " not")
+    .replace(/\bthere's\b/g, "there is")
+    .match(/[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu) ?? [];
+const withoutHints = (s: string) => s.replace(/\([^)]*\)/g, " ");
+/** A blank in a question: "___", "........" or "…". */
+const BLANK = /_{3,}|\.{3,}|…+/g;
 
 /**
  * A student who wrote a sentence where only the missing words were asked for: right when the asked words are in it
- * ("My cousins lived in France" for "lived"). Not when it turns the meaning round ("did not live"), keeps the
- * bracketed verb beside the answer ("live lived"), or the words only come from the question itself.
+ * ("My cousins lived in France" for "lived"). Not when it turns the meaning round ("did not live"), puts the verb
+ * from the brackets before the answer ("live lived"), or the words only come from the question itself.
  */
-export function answerInSentence(given: string, answer: string, prompt: string): boolean {
+export function answerInSentence(given: string, answers: string[], prompt: string): boolean {
   // Students may copy the hint in brackets along with the sentence.
-  const said = wordsOf(given.replace(/\([^)]*\)/g, " "));
-  const asked = wordsOf(answer);
-  if (asked.length === 0 || said.length <= asked.length) return false;
-  const question = wordsOf(prompt.replace(/\([^)]*\)/g, " "));
-  const extra = (w: string) => said.includes(w) && !asked.includes(w) && !question.includes(w);
-  if (said.some((w) => isNegative(w) && extra(w))) return false;
-  // Only a hint of one verb, "(live)" or "(not visit)": a longer one, "(they / go / by car)", is meant to be used.
-  const hints = [...prompt.matchAll(/\(([^)]*)\)/g)].map((m) => wordsOf(m[1]).filter((w) => w !== "not"));
-  if (hints.some((h) => h.length === 1 && extra(h[0]))) return false;
+  const said = wordsOf(withoutHints(given));
+  const question = wordsOf(withoutHints(prompt));
+  const blanks = prompt.match(BLANK)?.length ?? 0;
+  const hints = [...prompt.matchAll(/\(([^)]*)\)/g)].map((m) => wordsOf(m[1]).filter((w) => w !== "not")).filter((h) => h.length === 1);
+  const starts = (words: string[], asked: string[]) => words.flatMap((_, i) => (asked.every((w, j) => words[i + j] === w) ? [i] : []));
 
-  // Several blanks share one answer ("What time ___ Tyler ___?" = "did arrive"): the words stand apart in the sentence.
-  if (prompt.split("___").length > 2) {
-    let found = 0;
-    for (const w of said) if (w === asked[found]) found++;
-    return found === asked.length;
-  }
-  const times = (words: string[]) => words.filter((_, i) => asked.every((w, j) => words[i + j] === w)).length;
-  // With a blank, the same words elsewhere in the question are not the student's answer. Without one ("put the words
-  // in order"), the question may well contain them.
-  return times(said) > (prompt.includes("___") ? times(question) : 0);
+  // Several blanks share one answer ("What time ___ Tyler ___?" = "did arrive", also written "did / arrive"):
+  // when the key has the whole answer, one half of it in a sentence is not enough.
+  const all = answers.map(wordsOf).filter((a) => a.length > 0);
+  const whole = all.filter((a) => a.length >= blanks);
+  return (blanks > 1 && whole.length ? whole : all).some((asked) => {
+    if (said.includes("not") && !asked.includes("not") && !question.includes("not")) return false;
+    if (said.includes("never") && !asked.includes("never") && !question.includes("never")) return false;
+    if (blanks > 1) {
+      // The words may stand apart in the sentence, in the same order.
+      let found = 0;
+      for (const w of said) if (w === asked[found]) found++;
+      return found === asked.length;
+    }
+    const places = starts(said, asked).filter((i) => !hints.some(([h]) => said[i - 1] === h && !question.includes(h)));
+    // With a blank, the same words elsewhere in the question are not the student's answer. Without one ("put the
+    // words in order"), the question may well contain them.
+    return places.length > (blanks ? starts(question, asked).length : 0);
+  });
 }
 
 export type MarkedQuestion = {
@@ -83,7 +98,7 @@ export function markGroups(
         (accepted.includes(norm) ||
           (g.type === "gap" &&
             (accepted.includes(norm.replace(/[\s-]/g, "")) ||
-              (sentences && [q.answer].flat().some((a) => answerInSentence(given, a, q.prompt))))));
+              (sentences && answerInSentence(given, [q.answer].flat(), q.prompt)))));
       out.push({
         n: q.n,
         key,
