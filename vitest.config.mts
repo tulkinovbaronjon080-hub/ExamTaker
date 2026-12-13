@@ -8,6 +8,26 @@ export default defineConfig({
   test: {
     include: ["tests/**/*.test.ts"],
     environment: "node",
+    // The tests also run in the build on Vercel: they must not see its database, keys or passwords.
+    env: Object.fromEntries(
+      [
+        "VERCEL",
+        "DATABASE_URL",
+        "DATABASE_AUTH_TOKEN",
+        "TURSO_DATABASE_URL",
+        "TURSO_AUTH_TOKEN",
+        "BLOB_READ_WRITE_TOKEN",
+        "AUTH_SECRET",
+        "GEMINI_API_KEY",
+        "GEMINI_MODEL",
+        "GOOGLE_API_KEY",
+        "SMTP_HOST",
+        "SMTP_PORT",
+        "SMTP_USER",
+        "SMTP_PASS",
+        "STUDENT_EMAIL_DOMAIN",
+      ].map((name) => [name, ""]),
+    ),
     coverage: {
       provider: "v8",
       // The pure logic: marking, validation, importers and result tables.
