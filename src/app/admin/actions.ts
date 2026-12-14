@@ -14,7 +14,7 @@ import { parseDateTime } from "@/lib/time";
 import { fmt, type Messages } from "@/i18n";
 import { getLocale, getMessages } from "@/i18n/server";
 import { queueAiCheck } from "@/lib/ai-grading";
-import { loadAttemptWithTest, neverBegun, syncExpiredSections } from "@/lib/attempts";
+import { loadAttemptWithTest, neverBegun, otherAttempts, syncExpiredSections } from "@/lib/attempts";
 import { requireUser } from "@/lib/auth";
 import { addressOf, mailConfigured, mailStop, type MailStop, sendMail } from "@/lib/mailer";
 import { removeRecordings } from "@/lib/recordings";
@@ -362,18 +362,24 @@ export async function allowRetake(attemptId: number, allow: boolean) {
 }
 
 /**
- * A student stopped between two sections and did not come back: submit what there is. An attempt in which no
- * section was begun is removed instead, so the student can start again. Nothing happens if they have just gone on.
+ * A student stopped between two sections and did not come back: submit what there is, or remove the attempt.
+ * Removing is for an attempt in which no section was begun, or a student who has handed in another test since
+ * (the teacher gave them another version). Nothing happens if they have just gone on.
  */
-export async function closeStalled(attemptId: number) {
+export async function closeStalled(attemptId: number, remove: boolean) {
   await staff();
   const row = await loadAttemptWithTest(attemptId);
   if (row && row.attempt.status === "in_progress" && hasStalled(row.attempt)) {
-    if (neverBegun(row.attempt, row.test.content)) {
-      await db
+    const none = neverBegun(row.attempt, row.test.content);
+    if (!remove) {
+      if (!none) await syncExpiredSections(row.attempt, row.test.content, true);
+    } else if (none || (await otherAttempts([row.attempt])).some((o) => o.status !== "in_progress")) {
+      const gone = await db
         .delete(attempts)
-        .where(and(eq(attempts.id, attemptId), eq(attempts.status, "in_progress"), isNull(attempts.sectionStartedAt)));
-    } else await syncExpiredSections(row.attempt, row.test.content, true);
+        .where(and(eq(attempts.id, attemptId), eq(attempts.status, "in_progress"), isNull(attempts.sectionStartedAt)))
+        .returning({ id: attempts.id });
+      if (gone.length) await removeRecordings([attemptId]);
+    }
   }
   refresh();
 }

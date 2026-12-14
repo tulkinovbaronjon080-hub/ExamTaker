@@ -375,7 +375,9 @@ During the exam:
   the exam page. It refreshes every 15 seconds.
 - **Stopped** (below the live list): students who left on an instructions screen more
   than 30 minutes ago. **Submit now** hands in what they have; an attempt with no
-  section begun is removed instead, and the student can start again.
+  section begun is removed instead, and the student can start again. The list also shows
+  what else each student has taken: one who was moved to another version and handed that
+  in can have the unfinished attempt removed.
 - **Leaving the page** (another tab or program) while the clock runs is counted:
   the student sees a warning, and the teacher sees the number on the live view,
   the submission and in Excel. The exam itself goes on.

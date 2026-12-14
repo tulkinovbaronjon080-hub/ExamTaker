@@ -12,7 +12,7 @@ import { attempts, tests, users } from "@/db/schema";
 import { fmt } from "@/i18n";
 import { dateFormatter, getLocale, getMessages } from "@/i18n/server";
 import { sweepAiGrading } from "@/lib/ai-grading";
-import { availableSections, closeExpiredAttempts, neverBegun, sectionDeadline, serverNow } from "@/lib/attempts";
+import { availableSections, closeExpiredAttempts, neverBegun, otherAttempts, sectionDeadline, serverNow } from "@/lib/attempts";
 import { requireUser } from "@/lib/auth";
 import { warningCount } from "@/lib/camera-watch";
 import { hasStalled } from "@/lib/exam-rules";
@@ -86,6 +86,8 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
   // Students who stopped on an instructions screen and left are not taking the test: they get their own list.
   const stalled = inProgress.filter((r) => hasStalled(r.attempt, now));
   const rows = inProgress.filter((r) => !hasStalled(r.attempt, now));
+  // Did they hand in another version instead? Then the unfinished one can go.
+  const others = Map.groupBy(await otherAttempts(stalled.map((r) => r.attempt)), (o) => o.userId);
 
   // Classroom listening: the player for the chosen test (or the only test being taken), so the
   // teacher runs the room from this page instead of the test's edit form.
@@ -329,6 +331,8 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
             {stalled.map(({ attempt: a, content, testTitle, name, login, group: g }) => {
               const order = availableSections(content);
               const none = neverBegun(a, content);
+              const other = others.get(a.userId) ?? [];
+              const finished = other.find((o) => o.status !== "in_progress");
               return (
                 <li key={a.id} className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
                   <div className="min-w-56 flex-1">
@@ -345,18 +349,36 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
                       {formatDate(a.lastSeenAt ?? a.startedAt)}
                       {(a.leftCount ?? 0) > 0 && ` · ${t.leftPage}: ${a.leftCount}`}
                     </p>
+                    {other.length === 0 ? (
+                      <p className="mt-1 text-xs text-slate-600">{t.noOther}</p>
+                    ) : (
+                      other.map((o) => (
+                        <p key={o.id} className="mt-1 text-xs font-medium text-slate-900">
+                          <Link href={`/admin/attempts/${o.id}`} className="underline underline-offset-2 hover:text-indigo-600">
+                            {o.testTitle}
+                          </Link>
+                          {": "}
+                          {fmt(o.status === "in_progress" ? t.otherOpen : t.otherDone, { time: formatDate(o.submittedAt ?? o.startedAt) })}
+                        </p>
+                      ))
+                    )}
                   </div>
-                  <div className="flex items-center gap-4">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <Link href={`/admin/attempts/${a.id}`} className="text-sm font-medium text-indigo-600 hover:text-indigo-500">
                       {m.common.open}
                     </Link>
-                    <CloseButton
-                      attemptId={a.id}
-                      remove={none}
-                      label={none ? t.removeAttempt : t.submitNow}
-                      confirm={fmt(none ? t.removeConfirm : t.submitConfirm, { name })}
-                      cancel={m.common.cancel}
-                    />
+                    {!none && (
+                      <CloseButton attemptId={a.id} remove={false} label={t.submitNow} confirm={fmt(t.submitConfirm, { name })} cancel={m.common.cancel} />
+                    )}
+                    {(none || finished) && (
+                      <CloseButton
+                        attemptId={a.id}
+                        remove
+                        label={t.removeAttempt}
+                        confirm={finished && !none ? fmt(t.removeOtherConfirm, { name, test: testTitle, other: finished.testTitle }) : fmt(t.removeConfirm, { name })}
+                        cancel={m.common.cancel}
+                      />
+                    )}
                   </div>
                 </li>
               );

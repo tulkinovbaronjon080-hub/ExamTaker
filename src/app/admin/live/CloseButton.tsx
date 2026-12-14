@@ -15,7 +15,7 @@ export function CloseButton({ attemptId, remove, label, confirm, cancel }: { att
         type="button"
         disabled={pending}
         onClick={async () => {
-          if (await ask({ message: confirm, confirmLabel: label, cancelLabel: cancel, danger: remove })) start(() => closeStalled(attemptId));
+          if (await ask({ message: confirm, confirmLabel: label, cancelLabel: cancel, danger: remove })) start(() => closeStalled(attemptId, remove));
         }}
         className={cx(ui.btn, remove ? ui.btnDanger : ui.btnSecondary, "px-3 py-1.5 text-xs")}
       >

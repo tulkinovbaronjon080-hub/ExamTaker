@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, isNull, ne, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, notInArray, or } from "drizzle-orm";
 import { db } from "@/db";
 import { type Attempt, attempts, type Role, SECTIONS, type SectionKey, type Test, tests, users } from "@/db/schema";
 import {
@@ -108,6 +108,17 @@ function finalScores(attempt: Attempt, content: TestContent) {
 /** Opened, but no section was ever begun: there is nothing to submit. */
 export function neverBegun(attempt: Attempt, content: TestContent): boolean {
   return attempt.status === "in_progress" && !attempt.sectionStartedAt && attempt.currentSection === availableSections(content)[0];
+}
+
+/** What else these students have taken, oldest first: someone who stopped may have been given another version. */
+export async function otherAttempts(of: Pick<Attempt, "id" | "userId">[]) {
+  if (of.length === 0) return [];
+  return db
+    .select({ id: attempts.id, userId: attempts.userId, status: attempts.status, startedAt: attempts.startedAt, submittedAt: attempts.submittedAt, testTitle: tests.title })
+    .from(attempts)
+    .innerJoin(tests, eq(attempts.testId, tests.id))
+    .where(and(inArray(attempts.userId, of.map((a) => a.userId)), notInArray(attempts.id, of.map((a) => a.id)), isNull(tests.deletedAt)))
+    .orderBy(asc(attempts.startedAt));
 }
 
 /** Move to the next section, or submit the attempt if this was the last one. */
