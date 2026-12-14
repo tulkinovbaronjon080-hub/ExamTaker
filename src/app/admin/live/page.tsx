@@ -6,14 +6,16 @@ import { Icon } from "@/components/icons";
 import { cx, EmptyState, PageHeader, ui } from "@/components/ui";
 import type { TestContent } from "@/lib/test-schema";
 import { ClassroomPlayer } from "./ClassroomPlayer";
+import { CloseButton } from "./CloseButton";
 import { db } from "@/db";
 import { attempts, tests, users } from "@/db/schema";
 import { fmt } from "@/i18n";
-import { getLocale, getMessages } from "@/i18n/server";
+import { dateFormatter, getLocale, getMessages } from "@/i18n/server";
 import { sweepAiGrading } from "@/lib/ai-grading";
-import { availableSections, closeExpiredAttempts, sectionDeadline, serverNow } from "@/lib/attempts";
+import { availableSections, closeExpiredAttempts, neverBegun, sectionDeadline, serverNow } from "@/lib/attempts";
 import { requireUser } from "@/lib/auth";
 import { warningCount } from "@/lib/camera-watch";
+import { hasStalled } from "@/lib/exam-rules";
 import { studentGroups } from "@/lib/groups";
 import { dayIn, startOfDay } from "@/lib/time";
 
@@ -42,7 +44,7 @@ function clock(ms: number): string {
  * often they left the exam page. Refreshes itself every 15 seconds.
  */
 export default async function LivePage({ searchParams }: PageProps<"/admin/live">) {
-  const [, m] = await Promise.all([requireUser(["admin", "teacher"]), getMessages()]);
+  const [, m, formatDate] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), dateFormatter()]);
   const t = m.live;
   // Students who left when their time ran out are submitted now, not shown as still taking the test.
   await closeExpiredAttempts();
@@ -64,7 +66,7 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
   if (testId) finishedWhere.push(eq(attempts.testId, testId));
   if (group) finishedWhere.push(eq(users.groupName, group));
 
-  const [rows, finished, testList, groups] = await Promise.all([
+  const [inProgress, finished, testList, groups] = await Promise.all([
     db
       .select({ attempt: attempts, content: tests.content, testTitle: tests.title, cameraWatch: tests.cameraWatch, name: users.name, login: users.login, group: users.groupName })
       .from(attempts)
@@ -81,6 +83,9 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
     studentGroups(),
   ]);
   const now = serverNow();
+  // Students who stopped on an instructions screen and left are not taking the test: they get their own list.
+  const stalled = inProgress.filter((r) => hasStalled(r.attempt, now));
+  const rows = inProgress.filter((r) => !hasStalled(r.attempt, now));
 
   // Classroom listening: the player for the chosen test (or the only test being taken), so the
   // teacher runs the room from this page instead of the test's edit form.
@@ -310,6 +315,54 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
           <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-600">{t.quietHelp}</p>
         </div>
         </>
+      )}
+
+      {stalled.length > 0 && (
+        <section aria-labelledby="stalled" className={cx(ui.card, "mt-8")}>
+          <header className="border-b border-slate-100 px-5 py-4">
+            <h2 id="stalled" className="font-semibold text-slate-900">
+              {fmt(t.stalled, { n: stalled.length })}
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">{t.stalledHelp}</p>
+          </header>
+          <ul className="divide-y divide-slate-100">
+            {stalled.map(({ attempt: a, content, testTitle, name, login, group: g }) => {
+              const order = availableSections(content);
+              const none = neverBegun(a, content);
+              return (
+                <li key={a.id} className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
+                  <div className="min-w-56 flex-1">
+                    <p className="font-medium text-slate-900">{name}</p>
+                    <p className="text-xs text-slate-500">{[login, g].filter(Boolean).join(" · ")}</p>
+                  </div>
+                  <div className="min-w-56 flex-1 text-sm text-slate-700">
+                    <p>{testTitle}</p>
+                    <p className="text-xs text-slate-600">
+                      {none || !a.currentSection
+                        ? t.notBegun
+                        : fmt(t.stoppedBefore, { section: m.common.sections[a.currentSection], i: order.indexOf(a.currentSection) + 1, n: order.length })}
+                      {" · "}
+                      {formatDate(a.lastSeenAt ?? a.startedAt)}
+                      {(a.leftCount ?? 0) > 0 && ` · ${t.leftPage}: ${a.leftCount}`}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-4">
+                    <Link href={`/admin/attempts/${a.id}`} className="text-sm font-medium text-indigo-600 hover:text-indigo-500">
+                      {m.common.open}
+                    </Link>
+                    <CloseButton
+                      attemptId={a.id}
+                      remove={none}
+                      label={none ? t.removeAttempt : t.submitNow}
+                      confirm={fmt(none ? t.removeConfirm : t.submitConfirm, { name })}
+                      cancel={m.common.cancel}
+                    />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
     </>
   );

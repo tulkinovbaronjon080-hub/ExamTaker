@@ -9,12 +9,12 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
 import { attempts, type CriteriaScores, loginFailures, ROLES, tests, users } from "@/db/schema";
-import { normalizeGroup, parseGroups } from "@/lib/exam-rules";
+import { hasStalled, normalizeGroup, parseGroups } from "@/lib/exam-rules";
 import { parseDateTime } from "@/lib/time";
 import { fmt, type Messages } from "@/i18n";
 import { getLocale, getMessages } from "@/i18n/server";
 import { queueAiCheck } from "@/lib/ai-grading";
-import { loadAttemptWithTest } from "@/lib/attempts";
+import { loadAttemptWithTest, neverBegun, syncExpiredSections } from "@/lib/attempts";
 import { requireUser } from "@/lib/auth";
 import { addressOf, mailConfigured, mailStop, type MailStop, sendMail } from "@/lib/mailer";
 import { removeRecordings } from "@/lib/recordings";
@@ -358,6 +358,23 @@ export async function allowRetake(attemptId: number, allow: boolean) {
     .update(attempts)
     .set({ retakeAllowed: allow })
     .where(and(eq(attempts.id, attemptId), ne(attempts.status, "in_progress")));
+  refresh();
+}
+
+/**
+ * A student stopped between two sections and did not come back: submit what there is. An attempt in which no
+ * section was begun is removed instead, so the student can start again. Nothing happens if they have just gone on.
+ */
+export async function closeStalled(attemptId: number) {
+  await staff();
+  const row = await loadAttemptWithTest(attemptId);
+  if (row && row.attempt.status === "in_progress" && hasStalled(row.attempt)) {
+    if (neverBegun(row.attempt, row.test.content)) {
+      await db
+        .delete(attempts)
+        .where(and(eq(attempts.id, attemptId), eq(attempts.status, "in_progress"), isNull(attempts.sectionStartedAt)));
+    } else await syncExpiredSections(row.attempt, row.test.content, true);
+  }
   refresh();
 }
 

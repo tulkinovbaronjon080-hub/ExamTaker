@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availability, codeMatches, inGroups, optionOrder, parseGroups, type TestRules, tooLateToContinue } from "@/lib/exam-rules";
+import { availability, codeMatches, hasStalled, inGroups, optionOrder, parseGroups, type TestRules, tooLateToContinue } from "@/lib/exam-rules";
 
 const rules = (over: Partial<TestRules> = {}): TestRules => ({
   maxAttempts: null,
@@ -72,6 +72,22 @@ describe("shuffled options", () => {
   it("differs between students", () => {
     const orders = new Set(Array.from({ length: 20 }, (_, i) => optionOrder(i, "R14", 4).join("")));
     expect(orders.size).toBeGreaterThan(5);
+  });
+});
+
+describe("a student who stopped", () => {
+  const now = Date.parse("2026-12-14T06:00:00Z");
+  const ago = (min: number) => new Date(now - min * 60_000);
+
+  it("counts from the last contact, or from the start when there was none", () => {
+    expect(hasStalled({ startedAt: ago(300), sectionStartedAt: null, lastSeenAt: ago(31) }, now)).toBe(true);
+    expect(hasStalled({ startedAt: ago(300), sectionStartedAt: null, lastSeenAt: ago(5) }, now)).toBe(false);
+    expect(hasStalled({ startedAt: ago(31), sectionStartedAt: null, lastSeenAt: null }, now)).toBe(true);
+    expect(hasStalled({ startedAt: ago(5), sectionStartedAt: null, lastSeenAt: null }, now)).toBe(false);
+  });
+
+  it("never means a student whose section clock is running", () => {
+    expect(hasStalled({ startedAt: ago(300), sectionStartedAt: ago(40), lastSeenAt: ago(39) }, now)).toBe(false);
   });
 });
 

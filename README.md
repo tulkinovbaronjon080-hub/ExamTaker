@@ -373,6 +373,9 @@ During the exam:
 - **Live** lists everyone taking a test: section, time left, when their answers
   were last saved (yellow after 3 minutes without a save) and how often they left
   the exam page. It refreshes every 15 seconds.
+- **Stopped** (below the live list): students who left on an instructions screen more
+  than 30 minutes ago. **Submit now** hands in what they have; an attempt with no
+  section begun is removed instead, and the student can start again.
 - **Leaving the page** (another tab or program) while the clock runs is counted:
   the student sees a warning, and the teacher sees the number on the live view,
   the submission and in Excel. The exam itself goes on.

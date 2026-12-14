@@ -105,6 +105,11 @@ function finalScores(attempt: Attempt, content: TestContent) {
   };
 }
 
+/** Opened, but no section was ever begun: there is nothing to submit. */
+export function neverBegun(attempt: Attempt, content: TestContent): boolean {
+  return attempt.status === "in_progress" && !attempt.sectionStartedAt && attempt.currentSection === availableSections(content)[0];
+}
+
 /** Move to the next section, or submit the attempt if this was the last one. */
 export async function advanceSection(attempt: Attempt, content: TestContent): Promise<Attempt> {
   const order = availableSections(content);
@@ -170,8 +175,7 @@ export async function closeExpiredAttempts(): Promise<void> {
     .where(eq(attempts.status, "in_progress"));
   const now = Date.now();
   for (const { attempt, content, published, closesAt, role } of running) {
-    // Opened but never begun: there is nothing to submit.
-    if (!attempt.sectionStartedAt && attempt.currentSection === availableSections(content)[0]) continue;
+    if (neverBegun(attempt, content)) continue;
     const deadline = sectionDeadline(attempt, content);
     const late = isLate(attempt, { published, closesAt, content }, role);
     if (deadline == null ? late : now > deadline + SAVE_GRACE_MS) await syncExpiredSections(attempt, content, late);

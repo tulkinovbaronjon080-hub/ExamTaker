@@ -66,6 +66,14 @@ export function availability(rules: TestRules, studentGroup: string | null, used
   return { state: "open", needsCode: Boolean(rules.accessCode), used, max: rules.maxAttempts };
 }
 
+/** On an instructions screen for longer than this: the student has stopped, not paused between two sections. */
+export const STALLED_MS = 30 * 60_000;
+
+/** No section's clock is running and nothing has been heard from the student for a while. */
+export function hasStalled(a: { startedAt: Date; sectionStartedAt: Date | null; lastSeenAt: Date | null }, now = Date.now()): boolean {
+  return a.sectionStartedAt == null && now - Math.max(a.startedAt.getTime(), a.lastSeenAt?.getTime() ?? 0) > STALLED_MS;
+}
+
 /** Time allowed for the instructions screens between sections once a test has closed. */
 export const BREAKS_MS = 30 * 60_000;
 
