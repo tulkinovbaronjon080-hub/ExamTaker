@@ -23,7 +23,7 @@ export async function GET(request: Request) {
   }
 
   const filters = parseResultFilters(Object.fromEntries(new URL(request.url).searchParams));
-  const results = await findResults(filters);
+  const results = await findResults(filters, user);
 
   // Group by test; inside each sheet, students in alphabetical order (then earliest attempt first).
   results.sort(

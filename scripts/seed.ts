@@ -69,6 +69,7 @@ async function main() {
   if (!existingTest) {
     await db.insert(tests).values({
       title,
+      subject: "IELTS",
       description: "A short demo test: Listening Part 1, Reading Passage 1 and both Writing tasks.",
       content: testContentSchema.parse(SAMPLE_TEST),
       published: true,

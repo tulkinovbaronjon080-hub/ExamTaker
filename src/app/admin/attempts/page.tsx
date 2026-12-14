@@ -1,4 +1,4 @@
-import { desc, isNull } from "drizzle-orm";
+import { and, desc, isNull } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ScoreCells } from "@/components/results";
@@ -13,6 +13,8 @@ import { AiCheckButton } from "./AiCheckButton";
 import { EmailButton } from "./EmailButton";
 import { warningCount } from "@/lib/camera-watch";
 import { mailConfigured } from "@/lib/mailer";
+import { subjectScope } from "@/lib/subjects";
+import { SubjectSelect, TestOptions } from "@/components/TestFilter";
 import { emailDue } from "@/lib/result-email";
 import { requireUser } from "@/lib/auth";
 import { fmt } from "@/i18n/fmt";
@@ -66,7 +68,7 @@ function AiState({
 const PAGE_SIZE = 100;
 
 export default async function AttemptsPage({ searchParams }: PageProps<"/admin/attempts">) {
-  const [, m, formatDate] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), dateFormatter()]);
+  const [me, m, formatDate] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), dateFormatter()]);
   const t = m.submissions;
   // Attempts whose time ran out while the student was away join the list as submitted.
   await closeExpiredAttempts();
@@ -74,8 +76,8 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
   const query = await searchParams;
   const filters = parseResultFilters(query);
   const [rows, testList, groups] = await Promise.all([
-    findResults(filters),
-    db.select({ id: tests.id, title: tests.title }).from(tests).where(isNull(tests.deletedAt)).orderBy(desc(tests.createdAt)),
+    findResults(filters, me),
+    db.select({ id: tests.id, title: tests.title, subject: tests.subject }).from(tests).where(and(isNull(tests.deletedAt), subjectScope(me))).orderBy(desc(tests.createdAt)),
     studentGroups(),
   ]);
   // The buttons work on everything the filters match; the table shows it a page at a time.
@@ -96,7 +98,7 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
   const waiting = [...progress.values()].filter((x) => x === "waiting").length;
   // Marked results their students have not been sent yet (or that have changed since).
   const mailIds = mailConfigured() ? rows.filter((r) => emailDue(r.attempt, r.content)).map((r) => r.attempt.id) : [];
-  const narrowed = Boolean(filters.testId || filters.group || filters.from || filters.to);
+  const narrowed = Boolean(filters.testId || filters.subject || filters.group || filters.from || filters.to);
   const groupSelect = (id: string) =>
     groups.length > 0 && (
       <div className="min-w-36">
@@ -139,6 +141,7 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
                 action="/api/export"
                 className="absolute left-0 z-30 mt-2 w-[min(24rem,calc(100vw-2rem))] space-y-3 sm:right-0 sm:left-auto rounded-xl border border-slate-200 bg-white p-4 shadow-xl"
               >
+                {filters.subject && <input type="hidden" name="subject" value={filters.subject} />}
                 <p className="text-sm text-slate-600">{t.dayHelp}</p>
                 <div>
                   <label htmlFor="d-test" className={ui.label}>
@@ -146,11 +149,7 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
                   </label>
                   <select id="d-test" name="test" defaultValue={filters.testId ?? ""} className={ui.input}>
                     <option value="">{t.allTests}</option>
-                    {testList.map((x) => (
-                      <option key={x.id} value={x.id}>
-                        {x.title}
-                      </option>
-                    ))}
+                    <TestOptions list={testList} />
                   </select>
                 </div>
                 {groupSelect("d-group")}
@@ -173,17 +172,14 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
       <form method="get" className={cx(ui.card, "mb-5 flex flex-wrap items-end gap-3 p-4")}>
         {filters.status && <input type="hidden" name="status" value={filters.status} />}
         <h2 className="basis-full font-semibold text-slate-900">{t.filterTitle}</h2>
+        <SubjectSelect id="f-subject" list={testList} value={filters.subject} label={m.common.subject} all={m.common.allSubjects} />
         <div className="min-w-56 flex-1">
           <label htmlFor="f-test" className={ui.label}>
             {m.common.test}
           </label>
           <select id="f-test" name="test" defaultValue={filters.testId ?? ""} className={ui.input}>
             <option value="">{t.allTests}</option>
-            {testList.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.title}
-              </option>
-            ))}
+            <TestOptions list={testList} />
           </select>
         </div>
         {groupSelect("f-group")}
@@ -204,7 +200,7 @@ export default async function AttemptsPage({ searchParams }: PageProps<"/admin/a
         </button>
         {narrowed && (
           <Link
-            href={`/admin/attempts${filtersToQuery(filters, { testId: null, group: null, from: null, to: null })}`}
+            href={`/admin/attempts${filtersToQuery(filters, { testId: null, subject: null, group: null, from: null, to: null })}`}
             className={cx(ui.btn, ui.btnGhost)}
           >
             {t.clear}

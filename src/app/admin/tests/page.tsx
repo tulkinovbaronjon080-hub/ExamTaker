@@ -7,6 +7,8 @@ import { attempts, tests, users } from "@/db/schema";
 import { fmt } from "@/i18n";
 import { dateFormatter, getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
+import { subjectScope } from "@/lib/subjects";
+import { subjectsOf } from "@/components/TestFilter";
 import { countQuestions } from "@/lib/test-schema";
 import { BinButtons } from "./BinButtons";
 import { PreviewButton } from "./PreviewButton";
@@ -14,16 +16,21 @@ import { PublishToggle } from "./PublishToggle";
 
 export const metadata: Metadata = { title: "Tests" };
 
-export default async function TestsPage() {
+export default async function TestsPage({ searchParams }: PageProps<"/admin/tests">) {
   const [me, m, formatDate] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), dateFormatter()]);
   const tt = m.tests;
   const all = await db
     .select({ test: tests, attempts: count(attempts.id) })
     .from(tests)
     .leftJoin(attempts, eq(attempts.testId, tests.id))
+    .where(subjectScope(me))
     .groupBy(tests.id)
     .orderBy(desc(tests.updatedAt));
-  const rows = all.filter((r) => !r.test.deletedAt);
+  const kept = all.filter((r) => !r.test.deletedAt);
+  const subjects = subjectsOf(kept.map((r) => r.test));
+  const { subject: asked } = await searchParams;
+  const subject = subjects.find((s) => s === asked) ?? null;
+  const rows = subject ? kept.filter((r) => r.test.subject === subject) : kept;
   const bin = all.filter((r) => r.test.deletedAt);
   // Students in a test right now, so hiding it can say who is affected.
   const liveRows = await db
@@ -55,6 +62,23 @@ export default async function TestsPage() {
           </Link>
         }
       />
+      {subjects.length > 1 && (
+        <nav aria-label={m.common.subject} className="mb-5 flex flex-wrap gap-2">
+          {[null, ...subjects].map((s) => (
+            <Link
+              key={s ?? "all"}
+              href={s ? `/admin/tests?subject=${encodeURIComponent(s)}` : "/admin/tests"}
+              aria-current={subject === s ? "page" : undefined}
+              className={cx(
+                "rounded-full px-3.5 py-1.5 text-sm font-medium transition",
+                subject === s ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50",
+              )}
+            >
+              {s ?? m.common.allSubjects}
+            </Link>
+          ))}
+        </nav>
+      )}
       {rows.length === 0 ? (
         <EmptyState
           title={tt.emptyTitle}
@@ -77,7 +101,7 @@ export default async function TestsPage() {
                   {t.title}
                 </Link>
                 <p className="mt-0.5 text-xs text-slate-600">
-                  {m.common[t.content.format ?? "ielts"]} · {tt.colAttempts}: {n} ·{" "}
+                  {t.subject ?? m.common[t.content.format ?? "ielts"]} · {tt.colAttempts}: {n} ·{" "}
                   {formatDate(t.updatedAt)}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
@@ -117,6 +141,7 @@ export default async function TestsPage() {
                       <Link href={`/admin/tests/${t.id}`} className="hover:text-indigo-600">
                         {t.title}
                       </Link>
+                      {t.subject && <p className="text-xs font-normal text-slate-600">{t.subject}</p>}
                     </td>
                     <td className={ui.td}>
                       <div className="flex flex-wrap gap-1.5">

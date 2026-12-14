@@ -110,15 +110,16 @@ export function neverBegun(attempt: Attempt, content: TestContent): boolean {
   return attempt.status === "in_progress" && !attempt.sectionStartedAt && attempt.currentSection === availableSections(content)[0];
 }
 
-/** What else these students have taken, oldest first: someone who stopped may have been given another version. */
-export async function otherAttempts(of: Pick<Attempt, "id" | "userId">[]) {
+/** What else these students have taken in the same subject, oldest first: someone who stopped may have been given another version. */
+export async function otherAttempts(of: (Pick<Attempt, "id" | "userId"> & { subject: string | null })[]) {
   if (of.length === 0) return [];
-  return db
-    .select({ id: attempts.id, userId: attempts.userId, status: attempts.status, startedAt: attempts.startedAt, submittedAt: attempts.submittedAt, testTitle: tests.title })
+  const rows = await db
+    .select({ id: attempts.id, userId: attempts.userId, status: attempts.status, startedAt: attempts.startedAt, submittedAt: attempts.submittedAt, testTitle: tests.title, subject: tests.subject })
     .from(attempts)
     .innerJoin(tests, eq(attempts.testId, tests.id))
     .where(and(inArray(attempts.userId, of.map((a) => a.userId)), notInArray(attempts.id, of.map((a) => a.id)), isNull(tests.deletedAt)))
     .orderBy(asc(attempts.startedAt));
+  return rows.filter((r) => of.some((a) => a.userId === r.userId && a.subject === r.subject));
 }
 
 /** Move to the next section, or submit the attempt if this was the last one. */

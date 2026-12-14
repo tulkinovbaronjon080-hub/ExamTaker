@@ -17,6 +17,8 @@ import { requireUser } from "@/lib/auth";
 import { warningCount } from "@/lib/camera-watch";
 import { hasStalled } from "@/lib/exam-rules";
 import { studentGroups } from "@/lib/groups";
+import { subjectScope } from "@/lib/subjects";
+import { SubjectSelect, TestOptions } from "@/components/TestFilter";
 import { dayIn, startOfDay } from "@/lib/time";
 
 export const metadata: Metadata = { title: "Live" };
@@ -44,17 +46,20 @@ function clock(ms: number): string {
  * often they left the exam page. Refreshes itself every 15 seconds.
  */
 export default async function LivePage({ searchParams }: PageProps<"/admin/live">) {
-  const [, m, formatDate] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), dateFormatter()]);
+  const [me, m, formatDate] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), dateFormatter()]);
   const t = m.live;
   // Students who left when their time ran out are submitted now, not shown as still taking the test.
   await closeExpiredAttempts();
   await sweepAiGrading(await getLocale());
   const sp = await searchParams;
   const testId = Number(sp.test) || null;
+  const subject = typeof sp.subject === "string" && sp.subject ? sp.subject : null;
+  const scope = and(subjectScope(me), subject ? eq(tests.subject, subject) : undefined);
   const group = typeof sp.group === "string" && sp.group ? sp.group : null;
 
   // Students only: a teacher trying the test out is not someone to watch.
   const where: SQL[] = [eq(attempts.status, "in_progress"), eq(users.role, "student"), isNull(tests.deletedAt)];
+  if (scope) where.push(scope);
   if (testId) where.push(eq(attempts.testId, testId));
   if (group) where.push(eq(users.groupName, group));
   const [y, mo, d] = dayIn(new Date()).split("-").map(Number);
@@ -63,12 +68,13 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
     gte(attempts.submittedAt, startOfDay(y, mo, d)),
     eq(users.role, "student"),
   ];
+  if (scope) finishedWhere.push(scope);
   if (testId) finishedWhere.push(eq(attempts.testId, testId));
   if (group) finishedWhere.push(eq(users.groupName, group));
 
   const [inProgress, finished, testList, groups] = await Promise.all([
     db
-      .select({ attempt: attempts, content: tests.content, testTitle: tests.title, cameraWatch: tests.cameraWatch, name: users.name, login: users.login, group: users.groupName })
+      .select({ attempt: attempts, content: tests.content, testTitle: tests.title, subject: tests.subject, cameraWatch: tests.cameraWatch, name: users.name, login: users.login, group: users.groupName })
       .from(attempts)
       .innerJoin(tests, eq(attempts.testId, tests.id))
       .innerJoin(users, eq(attempts.userId, users.id))
@@ -77,9 +83,10 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
     db
       .select({ id: attempts.id })
       .from(attempts)
+      .innerJoin(tests, eq(attempts.testId, tests.id))
       .innerJoin(users, eq(attempts.userId, users.id))
       .where(and(...finishedWhere)),
-    db.select({ id: tests.id, title: tests.title }).from(tests).where(eq(tests.published, true)).orderBy(desc(tests.createdAt)),
+    db.select({ id: tests.id, title: tests.title, subject: tests.subject }).from(tests).where(and(eq(tests.published, true), subjectScope(me))).orderBy(desc(tests.createdAt)),
     studentGroups(),
   ]);
   const now = serverNow();
@@ -87,7 +94,7 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
   const stalled = inProgress.filter((r) => hasStalled(r.attempt, now));
   const rows = inProgress.filter((r) => !hasStalled(r.attempt, now));
   // Did they hand in another version instead? Then the unfinished one can go.
-  const others = Map.groupBy(await otherAttempts(stalled.map((r) => r.attempt)), (o) => o.userId);
+  const others = Map.groupBy(await otherAttempts(stalled.map((r) => ({ ...r.attempt, subject: r.subject }))), (o) => o.userId);
 
   // Classroom listening: the player for the chosen test (or the only test being taken), so the
   // teacher runs the room from this page instead of the test's edit form.
@@ -98,7 +105,7 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
     playerRow != null
       ? { title: playerRow.testTitle, content: playerRow.content }
       : playerTestId != null
-        ? (await db.select({ title: tests.title, content: tests.content }).from(tests).where(eq(tests.id, playerTestId)))[0]
+        ? (await db.select({ title: tests.title, content: tests.content }).from(tests).where(and(eq(tests.id, playerTestId), subjectScope(me))))[0]
         : undefined;
   const playerUrls = playerTest ? classroomAudio(playerTest.content) : [];
   const inListening = rows.filter((r) => r.attempt.testId === playerTestId && r.attempt.currentSection === "listening");
@@ -110,17 +117,14 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
       <PageHeader title={t.title} description={t.description} />
 
       <form method="get" className={cx(ui.card, "mb-5 flex flex-wrap items-end gap-3 p-4")}>
+        <SubjectSelect id="l-subject" list={testList} value={subject} label={m.common.subject} all={m.common.allSubjects} />
         <div className="min-w-56 flex-1">
           <label htmlFor="l-test" className={ui.label}>
             {m.common.test}
           </label>
           <select id="l-test" name="test" defaultValue={testId ?? ""} className={ui.input}>
             <option value="">{t.allTests}</option>
-            {testList.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.title}
-              </option>
-            ))}
+            <TestOptions list={testList} />
           </select>
         </div>
         {groups.length > 0 && (

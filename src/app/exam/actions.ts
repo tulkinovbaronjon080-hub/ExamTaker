@@ -21,6 +21,7 @@ import {
   syncExpiredSections,
 } from "@/lib/attempts";
 import { requireUser } from "@/lib/auth";
+import { mayUseSubject } from "@/lib/subject-rules";
 
 /** Load an attempt that belongs to the signed-in user. */
 async function ownAttempt(attemptId: number) {
@@ -47,7 +48,7 @@ export async function startAttempt(_prev: StartState, formData: FormData): Promi
   const [test] = await db.select().from(tests).where(eq(tests.id, testId)).limit(1);
   const [m, formatDate] = await Promise.all([getMessages(), dateFormatter()]);
   const t = m.student;
-  if (!test || (!test.published && user.role === "student")) return { error: t.notAvailable };
+  if (!test || (user.role === "student" ? !test.published : !mayUseSubject(user, test.subject))) return { error: t.notAvailable };
 
   const [existing] = await db
     .select({ id: attempts.id })

@@ -4,6 +4,8 @@
  */
 export const en = {
   common: {
+    subject: "Subject",
+    allSubjects: "All subjects",
     staffPanel: "Staff panel",
     signOut: "Sign out",
     password: "Password",
@@ -141,6 +143,10 @@ export const en = {
   },
 
   editor: {
+    subject: "Subject",
+    subjectPlaceholder: "e.g. Academic English",
+    subjectHelp: "Keeps this subject’s tests and submissions apart, and decides which teachers see them. Empty = by the exam type.",
+    subjectNotYours: "You can only make tests for your own subjects: {list}.",
     examType: "Exam type",
     ieltsHelp: "Listening, Reading, Writing, Speaking · band scores 0–9",
     generalHelp: "University course test: Listening, Reading, Grammar, Vocabulary, Writing · points (e.g. 5 × 20 = 100)",
@@ -539,6 +545,8 @@ export const en = {
   },
 
   users: {
+    subjectsFor: "Subjects of {name}",
+    subjectsHelp: "This teacher sees only the tests and submissions of the ticked subjects. None ticked = all subjects.",
     addPanel: "Add students or staff",
     title: "Users",
     descAdmin: "Manage staff and student accounts.",

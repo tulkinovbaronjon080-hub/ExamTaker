@@ -3,6 +3,8 @@ import type { Messages } from "./en";
 /** O‘zbekcha (lotin yozuvi). Kalitlar en.ts bilan bir xil bo‘lishi kerak. */
 export const uz: Messages = {
   common: {
+    subject: "Fan",
+    allSubjects: "Barcha fanlar",
     staffPanel: "Xodimlar paneli",
     signOut: "Chiqish",
     password: "Parol",
@@ -140,6 +142,10 @@ export const uz: Messages = {
   },
 
   editor: {
+    subject: "Fan",
+    subjectPlaceholder: "masalan, Academic English",
+    subjectHelp: "Shu fanning testlari va ishlarini boshqalaridan ajratadi, qaysi o‘qituvchi ko‘rishini belgilaydi. Bo‘sh = imtihon turiga qarab.",
+    subjectNotYours: "Faqat o‘z fanlaringizga test tuza olasiz: {list}.",
     examType: "Imtihon turi",
     ieltsHelp: "Listening, Reading, Writing, Speaking · 0–9 ball (band)",
     generalHelp: "Universitet kurs testi: Listening, Reading, Grammar, Vocabulary, Writing · ballar (masalan, 5 × 20 = 100)",
@@ -537,6 +543,8 @@ export const uz: Messages = {
   },
 
   users: {
+    subjectsFor: "{name}: fanlari",
+    subjectsHelp: "O‘qituvchi faqat belgilangan fanlarning testlari va ishlarini ko‘radi. Hech biri belgilanmasa, barcha fanlar.",
     addPanel: "Talaba yoki xodim qo‘shish",
     title: "Foydalanuvchilar",
     descAdmin: "Xodimlar va talabalar hisoblarini boshqarish.",

@@ -19,6 +19,7 @@ import { deleteTest, duplicateTest, saveTest, type SaveTestState } from "../acti
 type Initial = {
   id: number;
   title: string;
+  subject: string;
   description: string;
   published: boolean;
   showAnswers: boolean;
@@ -118,11 +119,14 @@ export function TestEditor({
   directUpload = false,
   aiReady = false,
   groupOptions = [],
+  subjectOptions = [],
 }: {
   test?: Initial;
   texts: EditorTexts;
   /** Student groups that exist, offered as choices. */
   groupOptions?: string[];
+  /** Subjects in use (a teacher's own ones, when they have some). */
+  subjectOptions?: string[];
   /** Running on Vercel: media go straight to Blob storage and imports are limited to 4.5 MB. */
   directUpload?: boolean;
   /** The server has a key for AI marking. */
@@ -133,6 +137,7 @@ export function TestEditor({
   const [state, action, pending] = useActionState<SaveTestState, FormData>(saveTest, {});
   // Controlled fields: React resets uncontrolled form fields after an action completes.
   const [title, setTitle] = useState(test?.title ?? "");
+  const [subject, setSubject] = useState(test?.subject ?? (subjectOptions.length === 1 ? subjectOptions[0] : ""));
   const [description, setDescription] = useState(test?.description ?? "");
   const [published, setPublished] = useState(test?.published ?? false);
   const [showAnswers, setShowAnswers] = useState(test?.showAnswers ?? true);
@@ -148,7 +153,7 @@ export function TestEditor({
 
   /* ---------- unsaved changes ---------- */
   // Everything the Save button sends, as one string: different from the last save = unsaved work.
-  const snapshot = JSON.stringify([title, description, published, showAnswers, content, rules]);
+  const snapshot = JSON.stringify([title, subject, description, published, showAnswers, content, rules]);
   const [baseline, setBaseline] = useState(snapshot);
   const submitted = useRef<string | null>(null);
   // Set while the page is about to change on purpose (create, duplicate, delete), so the guard stays quiet.
@@ -455,6 +460,18 @@ export function TestEditor({
               {t.title}
             </label>
             <input id="title" name="title" required value={title} onChange={(e) => setTitle(e.target.value)} className={ui.input} placeholder={t.titlePlaceholder} />
+          </div>
+          <div>
+            <label htmlFor="subject" className={ui.label}>
+              {t.subject}
+            </label>
+            <input id="subject" name="subject" list="subject-list" maxLength={60} value={subject} onChange={(e) => setSubject(e.target.value)} className={ui.input} placeholder={t.subjectPlaceholder} aria-describedby="subject-help" />
+            <datalist id="subject-list">
+              {subjectOptions.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+            <p id="subject-help" className="mt-1 text-xs text-slate-600">{t.subjectHelp}</p>
           </div>
           <div>
             <label htmlFor="description" className={ui.label}>

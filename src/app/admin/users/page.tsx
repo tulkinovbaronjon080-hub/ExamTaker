@@ -1,11 +1,13 @@
-import { and, asc, count, eq, gt, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, count, eq, gt, isNotNull, isNull, notInArray, or } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Badge, cx, PageHeader, ui } from "@/components/ui";
 import { db } from "@/db";
-import { attempts, loginFailures, users } from "@/db/schema";
+import { attempts, loginFailures, tests, users } from "@/db/schema";
 import { dateFormatter, getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
+import { ownSubjects } from "@/lib/subject-rules";
+import { allSubjects } from "@/lib/subjects";
 import { CreateUserForm, ImportStudentsForm, UserActions } from "./UserForms";
 
 export const metadata: Metadata = { title: "Users" };
@@ -22,7 +24,8 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/user
   const texts = { users: t, common: m.common };
   const sp = await searchParams;
   const groupFilter = typeof sp.group === "string" ? sp.group : "";
-  const [rows, groupRows, locks] = await Promise.all([
+  const own = ownSubjects(me);
+  const [rows, groupRows, locks, subjects, elsewhere] = await Promise.all([
     db
       .select({ user: users, attempts: count(attempts.id) })
       .from(users)
@@ -38,7 +41,17 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/user
       .orderBy(asc(users.role), asc(users.groupName), asc(users.name)),
     db.selectDistinct({ group: users.groupName }).from(users).where(isNotNull(users.groupName)).orderBy(asc(users.groupName)),
     db.select().from(loginFailures).where(gt(loginFailures.lockedUntil, new Date())),
+    allSubjects(),
+    // Students with results in subjects this teacher does not see: only others may delete them.
+    own
+      ? db
+          .selectDistinct({ userId: attempts.userId })
+          .from(attempts)
+          .innerJoin(tests, eq(attempts.testId, tests.id))
+          .where(or(isNull(tests.subject), notInArray(tests.subject, own)))
+      : [],
   ]);
+  const notMine = new Set(elsewhere.map((x) => x.userId));
   const groups = groupRows.map((g) => g.group!).filter(Boolean);
   const locked = new Set(locks.map((l) => l.login));
 
@@ -118,6 +131,11 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/user
                         {u.login}
                         {u.groupName && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">{u.groupName}</span>}
                       </p>
+                      {u.role === "teacher" && (
+                        <p className="mt-1 text-xs text-slate-600">
+                          {m.common.subject}: {u.subjects?.join(", ") || m.common.allSubjects}
+                        </p>
+                      )}
                       {u.mustChangePassword && (
                         <p className="mt-1 text-xs text-amber-700">{t.temporary}</p>
                       )}
@@ -129,7 +147,15 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/user
                     <td className={cx(ui.td, "text-center tabular-nums")}>{n}</td>
                     <td className={cx(ui.td, "whitespace-nowrap text-slate-500")}>{formatDate(u.createdAt)}</td>
                     <td className={cx(ui.td, "text-right")}>{canManage && (
-                        <UserActions userId={u.id} name={u.name} group={u.groupName} isStudent={u.role === "student"} texts={texts} />
+                        <UserActions
+                          userId={u.id}
+                          name={u.name}
+                          group={u.groupName}
+                          isStudent={u.role === "student"}
+                          canDelete={!notMine.has(u.id)}
+                          subjects={me.role === "admin" && u.role === "teacher" ? { all: subjects, own: u.subjects ?? [] } : null}
+                          texts={texts}
+                        />
                       )}</td>
                   </tr>
                 );

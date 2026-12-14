@@ -146,6 +146,13 @@ plus 30 minutes for the instructions. After that the attempt is submitted as it 
 sections and go on at home. The same holds once a test is hidden. A test without a closing time that stays published
 has no such limit.
 
+## Subjects
+
+Every test has a **Subject** (General English, Academic English, or any name typed in the editor). Tests, Submissions,
+Live and the test menus can be narrowed to one subject once there are two. On the Users page an admin chooses a
+teacher's subjects: that teacher then sees, marks, exports and emails only those. A teacher with none chosen works with
+every subject, and admins always do. Students and groups are shared by all.
+
 ## Deleted tests
 
 **Delete test** moves a test to the bin at the bottom of the Tests page, with its submissions. Staff can restore it

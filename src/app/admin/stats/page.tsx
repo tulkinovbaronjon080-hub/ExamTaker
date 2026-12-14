@@ -9,6 +9,8 @@ import { requireUser } from "@/lib/auth";
 import { studentGroups } from "@/lib/groups";
 import { formatPoints } from "@/lib/scoring";
 import { testStats } from "@/lib/stats";
+import { subjectScope } from "@/lib/subjects";
+import { TestOptions } from "@/components/TestFilter";
 
 export const metadata: Metadata = { title: "Statistics" };
 
@@ -22,13 +24,13 @@ const pct = (rate: number) => `${Math.round(rate * 100)}%`;
  * answered each question correctly (hardest first), optionally for one group.
  */
 export default async function StatsPage({ searchParams }: PageProps<"/admin/stats">) {
-  const [, m] = await Promise.all([requireUser(["admin", "teacher"]), getMessages()]);
+  const [me, m] = await Promise.all([requireUser(["admin", "teacher"]), getMessages()]);
   const t = m.stats;
   const sp = await searchParams;
   const group = typeof sp.group === "string" && sp.group ? sp.group : null;
 
   const [testList, groups] = await Promise.all([
-    db.select({ id: tests.id, title: tests.title, content: tests.content }).from(tests).where(isNull(tests.deletedAt)).orderBy(desc(tests.createdAt)),
+    db.select({ id: tests.id, title: tests.title, subject: tests.subject, content: tests.content }).from(tests).where(and(isNull(tests.deletedAt), subjectScope(me))).orderBy(desc(tests.createdAt)),
     studentGroups(),
   ]);
   const test = testList.find((x) => x.id === Number(sp.test)) ?? testList[0];
@@ -56,11 +58,7 @@ export default async function StatsPage({ searchParams }: PageProps<"/admin/stat
             {m.common.test}
           </label>
           <select id="s-test" name="test" defaultValue={test?.id ?? ""} className={ui.input}>
-            {testList.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.title}
-              </option>
-            ))}
+            <TestOptions list={testList} />
           </select>
         </div>
         {groups.length > 0 && (

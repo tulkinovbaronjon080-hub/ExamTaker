@@ -2,7 +2,7 @@
 
 import { TEMP_PASSWORD_MIN } from "@/lib/passwords";
 import { useConfirm } from "@/components/ConfirmDialog";
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { cx, ui } from "@/components/ui";
 import type { Messages } from "@/i18n";
 import { fmt } from "@/i18n/fmt";
@@ -13,6 +13,7 @@ import {
   type ImportStudentsState,
   resetPassword,
   setUserGroup,
+  setUserSubjects,
   type UserFormState,
 } from "../actions";
 
@@ -169,6 +170,8 @@ export function UserActions({
   name,
   group,
   isStudent,
+  canDelete,
+  subjects,
   texts,
 }: {
   userId: number;
@@ -176,13 +179,18 @@ export function UserActions({
   /** The student's current group (null = none). */
   group: string | null;
   isStudent: boolean;
+  canDelete: boolean;
+  /** A teacher's subjects, for admins to change (null = not shown). */
+  subjects: { all: string[]; own: string[] } | null;
   texts: UserTexts;
 }) {
   const { users: t, common } = texts;
-  const [open, setOpen] = useState<false | "password" | "group">(false);
+  const [ticked, setTicked] = useState(subjects?.own ?? []);
+  const [open, setOpen] = useState<false | "password" | "group" | "subjects">(false);
   const [deleting, startDelete] = useTransition();
   const [confirmUI, ask] = useConfirm();
   const [state, action, pending] = useActionState<UserFormState, FormData>(resetPassword, {});
+  const [subjectState, subjectAction, subjectPending] = useActionState<UserFormState, FormData>(setUserSubjects, {});
   const [groupState, groupAction, groupPending] = useActionState<UserFormState, FormData>(setUserGroup, {});
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -211,6 +219,42 @@ export function UserActions({
           {common.close}
         </button>
         {groupState.error && <span className="text-xs text-red-600">{groupState.error}</span>}
+      </form>
+    );
+  }
+
+  if (open === "subjects" && subjects) {
+    return (
+      <form
+        // Not `action={…}`: React then resets the form, the boxes look empty and a second save would lift the limit.
+        onSubmit={(e) => {
+          e.preventDefault();
+          const data = new FormData(e.currentTarget);
+          startTransition(() => subjectAction(data));
+        }}
+        className="ml-auto max-w-72 space-y-2 text-left"
+      >
+        <input type="hidden" name="userId" value={userId} />
+        <fieldset>
+          <legend className="text-sm font-medium text-slate-900">{fmt(t.subjectsFor, { name })}</legend>
+          {[...new Set([...subjects.all, ...subjects.own])].map((s) => (
+            <label key={s} className="mt-1.5 flex items-start gap-2 text-sm whitespace-normal text-slate-700">
+              <input type="checkbox" name="subjects" value={s} checked={ticked.includes(s)} onChange={(e) => setTicked((x) => (e.target.checked ? [...x, s] : x.filter((y) => y !== s)))} className="mt-0.5 size-4 accent-indigo-600" />
+              {s}
+            </label>
+          ))}
+        </fieldset>
+        <p className="text-xs whitespace-normal text-slate-600">{t.subjectsHelp}</p>
+        <div className="flex items-center gap-2">
+          <button type="submit" disabled={subjectPending} className={cx(ui.btn, ui.btnPrimary, "px-3 py-1.5 text-xs")}>
+            {common.save}
+          </button>
+          <button type="button" onClick={() => setOpen(false)} className={cx(ui.btn, ui.btnGhost, "px-2 py-1.5 text-xs")}>
+            {common.close}
+          </button>
+          {subjectState.ok && !subjectPending && <span role="status" className="text-xs text-emerald-700">{common.saved}</span>}
+        </div>
+        {subjectState.error && <p className="text-xs text-red-600">{subjectState.error}</p>}
       </form>
     );
   }
@@ -247,9 +291,15 @@ export function UserActions({
           {t.changeGroup}
         </button>
       )}
+      {subjects && (
+        <button type="button" onClick={() => setOpen("subjects")} className={cx(ui.btn, ui.btnGhost, "px-2.5 py-1.5 text-xs")}>
+          {common.subject}
+        </button>
+      )}
       <button type="button" onClick={() => setOpen("password")} className={cx(ui.btn, ui.btnGhost, "px-2.5 py-1.5 text-xs")}>
         {t.resetPassword}
       </button>
+      {canDelete && (
       <button
         type="button"
         disabled={deleting}
@@ -262,6 +312,7 @@ export function UserActions({
       >
         {common.delete}
       </button>
+      )}
       {confirmUI}
     </div>
   );

@@ -11,6 +11,7 @@ import { dateFormatter, getLocale, getMessages } from "@/i18n/server";
 import { sweepAiGrading } from "@/lib/ai-grading";
 import { closeExpiredAttempts } from "@/lib/attempts";
 import { requireUser } from "@/lib/auth";
+import { subjectScope } from "@/lib/subjects";
 
 export const metadata: Metadata = { title: "Overview" };
 
@@ -24,8 +25,9 @@ function nextTwoDays(): [Date, Date] {
 }
 
 export default async function AdminOverview() {
-  const [, m, formatDate] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), dateFormatter()]);
+  const [me, m, formatDate] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), dateFormatter()]);
   const t = m.overview;
+  const mine = subjectScope(me);
   // So "waiting for grading" includes students whose time ran out after they left.
   await closeExpiredAttempts();
   await sweepAiGrading(await getLocale());
@@ -33,25 +35,25 @@ export default async function AdminOverview() {
   const [now, soon] = nextTwoDays();
   const [[students], [testCount], [awaiting], [live], closing, recent] = await Promise.all([
     db.select({ n: count() }).from(users).where(eq(users.role, "student")),
-    db.select({ n: count() }).from(tests).where(isNull(tests.deletedAt)),
+    db.select({ n: count() }).from(tests).where(and(isNull(tests.deletedAt), mine)),
     // Students' attempts only (staff previews are not work for anyone).
     db
       .select({ n: count() })
       .from(attempts)
       .innerJoin(users, eq(attempts.userId, users.id))
       .innerJoin(tests, eq(attempts.testId, tests.id))
-      .where(and(eq(attempts.status, "submitted"), eq(users.role, "student"), isNull(tests.deletedAt))),
+      .where(and(eq(attempts.status, "submitted"), eq(users.role, "student"), isNull(tests.deletedAt), mine)),
     db
       .select({ n: count() })
       .from(attempts)
       .innerJoin(users, eq(attempts.userId, users.id))
       .innerJoin(tests, eq(attempts.testId, tests.id))
-      .where(and(eq(attempts.status, "in_progress"), eq(users.role, "student"), isNull(tests.deletedAt))),
+      .where(and(eq(attempts.status, "in_progress"), eq(users.role, "student"), isNull(tests.deletedAt), mine)),
     // Published tests that close in the next two days.
     db
       .select({ id: tests.id, title: tests.title, closesAt: tests.closesAt })
       .from(tests)
-      .where(and(eq(tests.published, true), gt(tests.closesAt, now), lt(tests.closesAt, soon)))
+      .where(and(eq(tests.published, true), gt(tests.closesAt, now), lt(tests.closesAt, soon), mine))
       .orderBy(asc(tests.closesAt))
       .limit(3),
     db
@@ -59,7 +61,7 @@ export default async function AdminOverview() {
       .from(attempts)
       .innerJoin(tests, eq(attempts.testId, tests.id))
       .innerJoin(users, eq(attempts.userId, users.id))
-      .where(and(eq(users.role, "student"), isNull(tests.deletedAt)))
+      .where(and(eq(users.role, "student"), isNull(tests.deletedAt), mine))
       .orderBy(desc(attempts.startedAt))
       .limit(8),
   ]);

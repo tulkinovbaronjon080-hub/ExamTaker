@@ -1,10 +1,10 @@
-import { and, count, eq, ne } from "drizzle-orm";
+import { and, count, eq, isNull, ne } from "drizzle-orm";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AnswerReview, ScoreCards, ScoreStrip, SpeakingReview, WritingReview } from "@/components/results";
 import { BackLink, PageHeader, StatusBadge } from "@/components/ui";
 import { db } from "@/db";
-import { attemptPhotos, attempts, users } from "@/db/schema";
+import { attemptPhotos, attempts, tests, users } from "@/db/schema";
 import { fmt } from "@/i18n";
 import { dateFormatter, getMessages } from "@/i18n/server";
 import { loadAttemptWithTest } from "@/lib/attempts";
@@ -13,6 +13,8 @@ import { aiJob, canAskAi } from "@/lib/ai-grading-core";
 import { requireUser } from "@/lib/auth";
 import { usesPoints, markSection, marksAreCurrent, writingRubric } from "@/lib/scoring";
 import { shownNumbers } from "@/lib/question-order";
+import { mayUseSubject } from "@/lib/subject-rules";
+import { subjectScope } from "@/lib/subjects";
 import { QUESTION_SECTIONS } from "@/lib/test-schema";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { CAMERA_KINDS, warningCount } from "@/lib/camera-watch";
@@ -28,11 +30,11 @@ export const metadata: Metadata = { title: "Submission" };
 export const maxDuration = 60;
 
 export default async function AttemptPage({ params }: PageProps<"/admin/attempts/[attemptId]">) {
-  const [, msg, formatDate] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), dateFormatter()]);
+  const [me, msg, formatDate] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), dateFormatter()]);
   const t = msg.attempt;
   const { attemptId } = await params;
   const row = await loadAttemptWithTest(Number(attemptId));
-  if (!row) notFound();
+  if (!row || !mayUseSubject(me, row.test.subject)) notFound();
   const { attempt, test } = row;
   const [[student], [photo], [others]] = await Promise.all([
     db.select({ name: users.name, login: users.login, role: users.role }).from(users).where(eq(users.id, attempt.userId)),
@@ -41,7 +43,8 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
       .select({ n: count() })
       .from(attempts)
       .innerJoin(users, eq(attempts.userId, users.id))
-      .where(and(eq(attempts.status, "submitted"), ne(attempts.id, attempt.id), eq(users.role, "student"))),
+      .innerJoin(tests, eq(attempts.testId, tests.id))
+      .where(and(eq(attempts.status, "submitted"), ne(attempts.id, attempt.id), eq(users.role, "student"), isNull(tests.deletedAt), subjectScope(me))),
   ]);
 
   const marked = QUESTION_SECTIONS.flatMap((s) => {

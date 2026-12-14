@@ -2,12 +2,17 @@ import "server-only";
 import { and, desc, eq, gte, inArray, isNull, lte, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { attemptPhotos, attempts, tests, users } from "@/db/schema";
+import type { CurrentUser } from "./auth";
 import type { ResultFilters } from "./result-table";
+import { subjectScope } from "./subjects";
 
-/** Submissions matching the filters, newest first, with their test and student. */
-export async function findResults(f: ResultFilters) {
+/** Submissions matching the filters that this member of staff may see, newest first, with their test and student. */
+export async function findResults(f: ResultFilters, me: CurrentUser) {
   // Students only: staff trying a test out (a preview) never shows in results or exports.
   const where: SQL[] = [eq(users.role, "student"), isNull(tests.deletedAt)];
+  const scope = subjectScope(me);
+  if (scope) where.push(scope);
+  if (f.subject) where.push(eq(tests.subject, f.subject));
   if (f.status) where.push(eq(attempts.status, f.status));
   if (f.testId) where.push(eq(attempts.testId, f.testId));
   if (f.group) where.push(eq(users.groupName, f.group));

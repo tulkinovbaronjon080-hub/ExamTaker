@@ -1,7 +1,8 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { attemptPhotos } from "@/db/schema";
+import { attemptPhotos, attempts, tests } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { subjectScope } from "@/lib/subjects";
 
 /** The photo a student took before the exam. Staff only. */
 export async function GET(_request: Request, { params }: RouteContext<"/api/photos/[attemptId]">) {
@@ -11,7 +12,11 @@ export async function GET(_request: Request, { params }: RouteContext<"/api/phot
 
   const id = Number((await params).attemptId);
   const [photo] = Number.isInteger(id)
-    ? await db.select({ jpeg: attemptPhotos.jpeg }).from(attemptPhotos).where(eq(attemptPhotos.attemptId, id))
+    ? await db.select({ jpeg: attemptPhotos.jpeg })
+        .from(attemptPhotos)
+        .innerJoin(attempts, eq(attemptPhotos.attemptId, attempts.id))
+        .innerJoin(tests, eq(attempts.testId, tests.id))
+        .where(and(eq(attemptPhotos.attemptId, id), subjectScope(user)))
     : [];
   if (!photo) return new Response("Not found", { status: 404 });
   return new Response(new Uint8Array(Buffer.from(photo.jpeg, "base64")), {

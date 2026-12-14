@@ -26,6 +26,7 @@ export default async function StudentDashboard() {
       .select({
         id: tests.id,
         title: tests.title,
+        subject: tests.subject,
         description: tests.description,
         content: tests.content,
         maxAttempts: tests.maxAttempts,
@@ -62,6 +63,7 @@ export default async function StudentDashboard() {
       ({ test, rule }) =>
         rule.state !== "hidden" && rule.state !== "used_up" && (rule.state !== "closed" || inProgress.has(test.id)),
     );
+  const manySubjects = new Set(available.map(({ test }) => test.subject)).size > 1;
   const blockedReason = (rule: Availability): string | null =>
     rule.state === "upcoming"
       ? fmt(t.opensAt, { time: formatDate(rule.opensAt) })
@@ -120,6 +122,7 @@ export default async function StudentDashboard() {
                 : fmt(t.minutesShort, { n: minutes });
             return (
               <article key={test.id} className={cx(ui.card, "flex flex-col p-6 transition hover:-translate-y-0.5 hover:shadow-md")}>
+                {manySubjects && test.subject && <p className="mb-1 text-xs font-semibold text-indigo-700">{test.subject}</p>}
                 <h3 className="font-semibold text-balance text-slate-900">{test.title}</h3>
                 {test.description && <p className="mt-1 line-clamp-2 text-sm text-pretty text-slate-500">{test.description}</p>}
                 {/* What the student is committing to, before they press Start. */}

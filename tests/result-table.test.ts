@@ -58,6 +58,7 @@ describe("filters", () => {
     expect(parseResultFilters({ status: "hacked", test: "-1", from: "yesterday" })).toEqual({
       status: null,
       testId: null,
+      subject: null,
       group: null,
       from: null,
       to: null,
@@ -86,6 +87,7 @@ describe("filters", () => {
     expect(filtersToQuery(parseResultFilters({}))).toBe("");
     expect(dayValue(null)).toBe("");
     expect(filtersToQuery(parseResultFilters({ group: " 101 ", test: "2" }))).toBe("?test=2&group=101");
+    expect(filtersToQuery(parseResultFilters({ subject: "Academic English" }))).toBe("?subject=Academic+English");
   });
 });
 

@@ -29,6 +29,8 @@ export const users = sqliteTable("users", {
   mustChangePassword: integer("must_change_password", { mode: "boolean" }).default(false),
   /** Students: their group ("101", "AT-21"…), used to choose who sees a test and to filter results. */
   groupName: text("group_name"),
+  /** Teachers: the subjects whose tests and submissions they see (null or empty = all). Set by an admin. */
+  subjects: text("subjects", { mode: "json" }).$type<string[]>(),
   /**
    * Students: the one browser session that may use the account. Signing in elsewhere replaces it,
    * so the same account cannot be open on two computers during an exam.
@@ -50,6 +52,8 @@ export const loginFailures = sqliteTable("login_failures", {
 export const tests = sqliteTable("tests", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   title: text("title").notNull(),
+  /** "General English", "Academic English"… Keeps the lists apart and decides which teachers see the test. */
+  subject: text("subject"),
   description: text("description").notNull().default(""),
   content: text("content", { mode: "json" }).$type<TestContent>().notNull(),
   published: integer("published", { mode: "boolean" }).notNull().default(false),

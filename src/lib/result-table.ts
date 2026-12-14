@@ -10,6 +10,8 @@ import { dayIn, startOfDay } from "./time";
 export type ResultFilters = {
   status: AttemptStatus | null;
   testId: number | null;
+  /** Tests of this subject only. */
+  subject: string | null;
   /** Students of this group only. */
   group: string | null;
   /** Inclusive, in the platform's time zone: start of the "from" day … end of the "to" day. */
@@ -49,6 +51,7 @@ export function parseResultFilters(params: Params): ResultFilters {
   return {
     status: (ATTEMPT_STATUSES as readonly string[]).includes(status) ? (status as AttemptStatus) : null,
     testId: Number.isInteger(testId) && testId > 0 ? testId : null,
+    subject: one(params.subject).trim().slice(0, 60) || null,
     group: one(params.group).trim().slice(0, 40) || null,
     from: parseDay(day ?? one(params.from)),
     to: endOfDay(day ?? one(params.to)),
@@ -73,6 +76,7 @@ export function filtersToQuery(f: ResultFilters, overrides: Partial<ResultFilter
   const q = new URLSearchParams();
   if (v.status) q.set("status", v.status);
   if (v.testId) q.set("test", String(v.testId));
+  if (v.subject) q.set("subject", v.subject);
   if (v.group) q.set("group", v.group);
   if (v.from) q.set("from", dayValue(v.from));
   if (v.to) q.set("to", dayValue(v.to));

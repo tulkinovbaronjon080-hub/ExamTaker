@@ -7,6 +7,8 @@ import { tests } from "@/db/schema";
 import { getMessages } from "@/i18n/server";
 import { aiConfigured } from "@/lib/ai-grading";
 import { requireUser } from "@/lib/auth";
+import { ownSubjects } from "@/lib/subject-rules";
+import { allSubjects, subjectScope } from "@/lib/subjects";
 import { usesBlob } from "@/lib/storage";
 import { studentGroups } from "@/lib/groups";
 import { dateTimeValue } from "@/lib/time";
@@ -16,10 +18,10 @@ import { TestEditor } from "../TestEditor";
 export const metadata: Metadata = { title: "Edit test" };
 
 export default async function EditTestPage({ params }: PageProps<"/admin/tests/[testId]">) {
-  const [, m] = await Promise.all([requireUser(["admin", "teacher"]), getMessages()]);
+  const [me, m, known] = await Promise.all([requireUser(["admin", "teacher"]), getMessages(), allSubjects()]);
   const { testId } = await params;
   const [[test], groupOptions] = await Promise.all([
-    db.select().from(tests).where(and(eq(tests.id, Number(testId)), isNull(tests.deletedAt))).limit(1),
+    db.select().from(tests).where(and(eq(tests.id, Number(testId)), isNull(tests.deletedAt), subjectScope(me))).limit(1),
     studentGroups(),
   ]);
   if (!test) notFound();
@@ -34,7 +36,7 @@ export default async function EditTestPage({ params }: PageProps<"/admin/tests/[
       <TestEditor
         texts={{ editor: m.editor, common: m.common, answerKey: m.answerKey, builder: m.builder }}
         directUpload={usesBlob()} aiReady={aiConfigured()}
-        groupOptions={groupOptions}
+        groupOptions={groupOptions} subjectOptions={ownSubjects(me) ?? known}
         test={{
           rules: {
             maxAttempts: test.maxAttempts == null ? "" : String(test.maxAttempts),
@@ -49,6 +51,7 @@ export default async function EditTestPage({ params }: PageProps<"/admin/tests/[
           },
           id: test.id,
           title: test.title,
+          subject: test.subject ?? "",
           description: test.description,
           published: test.published,
           showAnswers: test.showAnswers,

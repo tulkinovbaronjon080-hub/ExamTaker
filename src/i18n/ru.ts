@@ -3,6 +3,8 @@ import type { Messages } from "./en";
 /** Русский. Ключи должны совпадать с en.ts. */
 export const ru: Messages = {
   common: {
+    subject: "Предмет",
+    allSubjects: "Все предметы",
     staffPanel: "Панель сотрудников",
     signOut: "Выйти",
     password: "Пароль",
@@ -140,6 +142,10 @@ export const ru: Messages = {
   },
 
   editor: {
+    subject: "Предмет",
+    subjectPlaceholder: "например, Academic English",
+    subjectHelp: "Отделяет тесты и работы этого предмета и определяет, кто из преподавателей их видит. Пусто = по типу экзамена.",
+    subjectNotYours: "Вы можете создавать тесты только по своим предметам: {list}.",
     examType: "Тип экзамена",
     ieltsHelp: "Listening, Reading, Writing, Speaking · баллы (band) 0–9",
     generalHelp: "Университетский тест: Listening, Reading, Grammar, Vocabulary, Writing · баллы (например, 5 × 20 = 100)",
@@ -537,6 +543,8 @@ export const ru: Messages = {
   },
 
   users: {
+    subjectsFor: "Предметы: {name}",
+    subjectsHelp: "Преподаватель видит только тесты и работы отмеченных предметов. Ничего не отмечено = все предметы.",
     addPanel: "Добавить студентов или сотрудников",
     title: "Пользователи",
     descAdmin: "Учётные записи сотрудников и студентов.",

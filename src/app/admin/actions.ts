@@ -15,15 +15,33 @@ import { fmt, type Messages } from "@/i18n";
 import { getLocale, getMessages } from "@/i18n/server";
 import { queueAiCheck } from "@/lib/ai-grading";
 import { loadAttemptWithTest, neverBegun, otherAttempts, syncExpiredSections } from "@/lib/attempts";
-import { requireUser } from "@/lib/auth";
+import { type CurrentUser, requireUser } from "@/lib/auth";
 import { addressOf, mailConfigured, mailStop, type MailStop, sendMail } from "@/lib/mailer";
 import { removeRecordings } from "@/lib/recordings";
 import { canEmail, resultEmail, resultOf } from "@/lib/result-email";
+import { defaultSubject, mayUseSubject, normalizeSubject, ownSubjects } from "@/lib/subject-rules";
+import { allSubjects, subjectScope } from "@/lib/subjects";
 import { isEmailLogin, normalizeLogin, parseStudentList, STUDENT_ID } from "@/lib/students";
 import { generalTotal, usesPoints, overallFor, writingBand, writingRubric } from "@/lib/scoring";
 import { testContentSchema } from "@/lib/test-schema";
 
 const staff = () => requireUser(["admin", "teacher"]);
+
+/** The test, if this member of staff works with its subject; otherwise they are sent to their own list. */
+async function staffTest(testId: number) {
+  const me = await staff();
+  const [test] = await db.select().from(tests).where(eq(tests.id, testId));
+  if (!test || !mayUseSubject(me, test.subject)) redirect("/admin/tests");
+  return { me, test };
+}
+
+/** The same for one submission. */
+async function staffAttempt(attemptId: number) {
+  const me = await staff();
+  const row = await loadAttemptWithTest(attemptId);
+  if (!row || !mayUseSubject(me, row.test.subject)) redirect("/admin/attempts");
+  return { me, ...row };
+}
 
 /* ------------------------------------------------------------------ */
 /* Tests                                                                */
@@ -34,6 +52,7 @@ export type SaveTestState = { ok?: boolean; errors?: string[]; savedAt?: number 
 export async function saveTest(_prev: SaveTestState, formData: FormData): Promise<SaveTestState> {
   const user = await staff();
   const id = Number(formData.get("id")) || null;
+  const before = id ? (await staffTest(id)).test : null;
   const title = String(formData.get("title") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
   const published = formData.get("published") === "on";
@@ -76,10 +95,17 @@ export async function saveTest(_prev: SaveTestState, formData: FormData): Promis
       errors.push(`${issue.path.join(".") || "content"}: ${issue.message}`);
     }
   }
+  // Left empty: the subject it had, else a teacher's own one, else the one its exam type suggests.
+  const own = ownSubjects(user);
+  const suggested = before?.subject ?? defaultSubject(parsed?.data?.format);
+  const subject =
+    normalizeSubject(String(formData.get("subject") ?? ""), await allSubjects()) || (own && !own.includes(suggested) ? own[0] : suggested);
+  if (!mayUseSubject(user, subject)) errors.push(fmt(t.subjectNotYours, { list: (own ?? []).join(", ") }));
   if (errors.length || !parsed?.success) return { ok: false, errors };
 
   const values = {
     title,
+    subject,
     description,
     published,
     showAnswers,
@@ -108,22 +134,20 @@ export async function saveTest(_prev: SaveTestState, formData: FormData): Promis
 }
 
 export async function togglePublished(testId: number) {
-  await staff();
-  const [t] = await db.select({ published: tests.published }).from(tests).where(eq(tests.id, testId));
-  if (t) await db.update(tests).set({ published: !t.published }).where(eq(tests.id, testId));
+  const { test } = await staffTest(testId);
+  await db.update(tests).set({ published: !test.published }).where(eq(tests.id, testId));
   refresh();
 }
 
 /** A copy of a test to make a new variant from: unpublished, with no dates or code. */
 export async function duplicateTest(testId: number) {
-  const user = await staff();
-  const [test] = await db.select().from(tests).where(eq(tests.id, testId));
-  if (!test) redirect("/admin/tests");
+  const { me: user, test } = await staffTest(testId);
   const suffix = (await getMessages()).tests.copySuffix;
   const [created] = await db
     .insert(tests)
     .values({
       title: `${test.title} ${suffix}`.slice(0, 200),
+      subject: test.subject,
       description: test.description,
       content: test.content,
       published: false,
@@ -142,14 +166,14 @@ export async function duplicateTest(testId: number) {
 
 /** Puts a test in the bin: it and its submissions disappear everywhere, and can be brought back from the Tests page. */
 export async function deleteTest(testId: number) {
-  await staff();
+  await staffTest(testId);
   await db.update(tests).set({ deletedAt: new Date(), published: false }).where(eq(tests.id, testId));
   redirect("/admin/tests");
 }
 
 /** Back from the bin, hidden from students until someone publishes it. */
 export async function restoreTest(testId: number) {
-  await staff();
+  await staffTest(testId);
   await db.update(tests).set({ deletedAt: null }).where(eq(tests.id, testId));
   refresh();
 }
@@ -175,10 +199,15 @@ const wholeBand = z.coerce.number().int().min(0).max(9);
 
 /** "Check with AI" on one submission, or on every one in the filtered list. */
 export async function requestAiCheck(attemptIds: number[]) {
-  await staff();
+  const me = await staff();
   const ids = z.array(z.number().int().positive()).max(5000).safeParse(attemptIds);
   if (!ids.success) return;
-  await queueAiCheck(ids.data, await getLocale());
+  const allowed = await db
+    .select({ id: attempts.id })
+    .from(attempts)
+    .innerJoin(tests, eq(attempts.testId, tests.id))
+    .where(and(inArray(attempts.id, ids.data), subjectScope(me)));
+  await queueAiCheck(allowed.map((a) => a.id), await getLocale());
   refresh();
 }
 
@@ -189,7 +218,7 @@ export type EmailReport = { sent: number; failed: string[]; stop?: MailStop };
  * and no request runs too long. `stop`: nothing more can be sent now (wrong password, daily limit).
  */
 export async function emailResults(attemptIds: number[]): Promise<EmailReport> {
-  await staff();
+  const me = await staff();
   const report: EmailReport = { sent: 0, failed: [] };
   const ids = z.array(z.number().int().positive()).max(10).safeParse(attemptIds);
   if (!ids.success || !mailConfigured()) return report;
@@ -200,7 +229,7 @@ export async function emailResults(attemptIds: number[]): Promise<EmailReport> {
     .from(attempts)
     .innerJoin(tests, eq(attempts.testId, tests.id))
     .innerJoin(users, eq(attempts.userId, users.id))
-    .where(and(inArray(attempts.id, ids.data), eq(users.role, "student")));
+    .where(and(inArray(attempts.id, ids.data), eq(users.role, "student"), subjectScope(me)));
   for (const { attempt, test, student } of rows) {
     if (!canEmail(attempt, test.content)) continue;
     try {
@@ -226,13 +255,13 @@ export async function emailResults(attemptIds: number[]): Promise<EmailReport> {
 export type GradeState = { ok?: boolean; error?: string };
 
 /** "Save and grade next": the oldest other submission still waiting, or the waiting list when none is left. */
-async function goToNextUngraded(after: number): Promise<never> {
+async function goToNextUngraded(after: number, me: CurrentUser): Promise<never> {
   const [next] = await db
     .select({ id: attempts.id })
     .from(attempts)
     .innerJoin(users, eq(attempts.userId, users.id))
     .innerJoin(tests, eq(attempts.testId, tests.id))
-    .where(and(eq(attempts.status, "submitted"), ne(attempts.id, after), eq(users.role, "student"), isNull(tests.deletedAt)))
+    .where(and(eq(attempts.status, "submitted"), ne(attempts.id, after), eq(users.role, "student"), isNull(tests.deletedAt), subjectScope(me)))
     .orderBy(asc(attempts.submittedAt))
     .limit(1);
   redirect(next ? `/admin/attempts/${next.id}` : "/admin/attempts?status=submitted");
@@ -242,7 +271,7 @@ export async function gradeAttempt(_prev: GradeState, formData: FormData): Promi
   const [teacher, m] = await Promise.all([staff(), getMessages()]);
   const t = m.grade;
   const row = await loadAttemptWithTest(Number(formData.get("attemptId")));
-  if (!row) return { error: t.errNotFound };
+  if (!row || !mayUseSubject(teacher, row.test.subject)) return { error: t.errNotFound };
   const { attempt, test } = row;
   if (attempt.status === "in_progress") return { error: t.errInProgress };
 
@@ -281,7 +310,7 @@ export async function gradeAttempt(_prev: GradeState, formData: FormData): Promi
       })
       .where(eq(attempts.id, attempt.id));
     refresh();
-    if (formData.get("next") === "1") await goToNextUngraded(attempt.id);
+    if (formData.get("next") === "1") await goToNextUngraded(attempt.id, teacher);
     return { ok: true };
   }
 
@@ -344,7 +373,7 @@ export async function gradeAttempt(_prev: GradeState, formData: FormData): Promi
     .where(eq(attempts.id, attempt.id));
 
   refresh();
-  if (formData.get("next") === "1") await goToNextUngraded(attempt.id);
+  if (formData.get("next") === "1") await goToNextUngraded(attempt.id, teacher);
   return { ok: true };
 }
 
@@ -353,7 +382,7 @@ export async function gradeAttempt(_prev: GradeState, formData: FormData): Promi
  * counts towards the test's attempt limit. Calling it again takes the permission back.
  */
 export async function allowRetake(attemptId: number, allow: boolean) {
-  await staff();
+  await staffAttempt(attemptId);
   await db
     .update(attempts)
     .set({ retakeAllowed: allow })
@@ -367,13 +396,12 @@ export async function allowRetake(attemptId: number, allow: boolean) {
  * (the teacher gave them another version). Nothing happens if they have just gone on.
  */
 export async function closeStalled(attemptId: number, remove: boolean) {
-  await staff();
-  const row = await loadAttemptWithTest(attemptId);
-  if (row && row.attempt.status === "in_progress" && hasStalled(row.attempt)) {
+  const row = await staffAttempt(attemptId);
+  if (row.attempt.status === "in_progress" && hasStalled(row.attempt)) {
     const none = neverBegun(row.attempt, row.test.content);
     if (!remove) {
       if (!none) await syncExpiredSections(row.attempt, row.test.content, true);
-    } else if (none || (await otherAttempts([row.attempt])).some((o) => o.status !== "in_progress")) {
+    } else if (none || (await otherAttempts([{ ...row.attempt, subject: row.test.subject }])).some((o) => o.status !== "in_progress")) {
       const gone = await db
         .delete(attempts)
         .where(and(eq(attempts.id, attemptId), eq(attempts.status, "in_progress"), isNull(attempts.sectionStartedAt)))
@@ -385,7 +413,7 @@ export async function closeStalled(attemptId: number, remove: boolean) {
 }
 
 export async function deleteAttempt(attemptId: number) {
-  await staff();
+  await staffAttempt(attemptId);
   await db.delete(attempts).where(eq(attempts.id, attemptId));
   await removeRecordings([attemptId]);
   redirect("/admin/attempts");
@@ -541,8 +569,12 @@ async function manageableUser(userId: number) {
 }
 
 export async function deleteUser(userId: number) {
-  const target = await manageableUser(userId);
-  if (target) {
+  const [target, me] = await Promise.all([manageableUser(userId), staff()]);
+  // Their results go too, so a teacher of one subject cannot delete a student with results in another.
+  const taken = target
+    ? await db.selectDistinct({ subject: tests.subject }).from(attempts).innerJoin(tests, eq(attempts.testId, tests.id)).where(eq(attempts.userId, target.id))
+    : [];
+  if (target && taken.every((x) => mayUseSubject(me, x.subject))) {
     const gone = await db.delete(attempts).where(eq(attempts.userId, target.id)).returning({ id: attempts.id });
     await db.delete(users).where(eq(users.id, target.id));
     await removeRecordings(gone.map((a) => a.id));
@@ -562,6 +594,17 @@ export async function resetPassword(_prev: UserFormState, formData: FormData): P
     .where(eq(users.id, target.id));
   // A login locked after too many wrong passwords opens again with the new one.
   await db.delete(loginFailures).where(eq(loginFailures.login, target.login));
+  return { ok: true };
+}
+
+/** Admins choose a teacher's subjects (none ticked = all of them). */
+export async function setUserSubjects(_prev: UserFormState, formData: FormData): Promise<UserFormState> {
+  const [me, target, m, known] = await Promise.all([staff(), manageableUser(Number(formData.get("userId"))), getMessages(), allSubjects()]);
+  if (me.role !== "admin" || target?.role !== "teacher") return { error: m.users.errCantChange };
+  const chosen = formData.getAll("subjects").map(String);
+  const subjects = [...new Set([...known, ...(target.subjects ?? [])])].filter((s) => chosen.includes(s));
+  await db.update(users).set({ subjects: subjects.length ? subjects : null }).where(eq(users.id, target.id));
+  refresh();
   return { ok: true };
 }
 
