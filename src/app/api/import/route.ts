@@ -1,6 +1,7 @@
 import { after } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { extractText, ImportFileError } from "@/lib/import/extract";
+import { parseEducationTest } from "@/lib/import/education";
 import { parseGeneralTemplate } from "@/lib/import/general";
 import { parseTestTemplate } from "@/lib/import/template";
 import { IMPORT_TYPES, MAX_IMPORT_BYTES, SAFE_NAME } from "@/lib/media";
@@ -61,6 +62,10 @@ export async function POST(request: Request) {
   // The exam type chosen in the editor decides how the document is read.
   const format = form?.get("format");
   const result =
-    format === "general" || format === "academic" ? parseGeneralTemplate(extracted.text, format) : parseTestTemplate(extracted.text);
+    format === "education"
+      ? parseEducationTest(extracted.text)
+      : format === "general" || format === "academic"
+        ? parseGeneralTemplate(extracted.text, format)
+        : parseTestTemplate(extracted.text);
   return Response.json({ ...result, notes: [...extracted.notes, ...(result.notes ?? [])] });
 }

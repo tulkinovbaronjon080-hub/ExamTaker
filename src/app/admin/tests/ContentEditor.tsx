@@ -856,6 +856,17 @@ function WritingEditor() {
   const ask = useAsk();
   const tasks = useList(["writing", "tasks"]);
   const rubric = list(obj(raw.writing).rubric ?? DEFAULT_RUBRIC);
+  // Education Society: each question has its own points, so a question and its criterion come and go together.
+  const paired = format === "education" && rubric.length === tasks.items.length;
+  const remove = (i: number) => {
+    const without = (items: unknown[]) => items.filter((_, j) => j !== i);
+    edit(["writing"], { ...obj(raw.writing), tasks: without(tasks.items), ...(paired ? { rubric: without(rubric) } : {}) });
+  };
+  const add = () => {
+    if (!paired) return tasks.add({ prompt: "", minWords: format === "general" ? 70 : format === "education" ? 0 : 150 });
+    const n = tasks.items.length + 1;
+    edit(["writing"], { ...obj(raw.writing), tasks: [...tasks.items, { prompt: "", minWords: 0 }], rubric: [...rubric, { name: `${n}-savol`, max: 30 }] });
+  };
   return (
     <>
       {tasks.items.map((task, i) => (
@@ -866,7 +877,7 @@ function WritingEditor() {
             tasks.items.length > 1
               ? () => {
                   void ask({ message: fmt(t.removeConfirm, { what: fmt(t.task, { n: i + 1 }) }), confirmLabel: t.remove, danger: true }).then(
-                    (ok) => ok && edit(["writing", "tasks"], tasks.items.filter((_, j) => j !== i)),
+                    (ok) => ok && remove(i),
                   );
                 }
               : undefined
@@ -888,7 +899,7 @@ function WritingEditor() {
         </Card>
       ))}
       {tasks.items.length < LIMITS.writing && (
-        <AddButton onClick={() => tasks.add({ prompt: "", minWords: format === "general" ? 70 : 150 })}>{t.addTask}</AddButton>
+        <AddButton onClick={add}>{t.addTask}</AddButton>
       )}
 
       {format !== "ielts" && (

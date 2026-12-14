@@ -67,7 +67,7 @@ export type ExamProps = {
   shownNumbers?: Record<number, number>;
   /** Times the student has already left the exam page in this attempt. */
   leftCount?: number;
-  /** "ielts", or a course test: "general" (General English) or "academic" (Academic English). */
+  /** "ielts", or a course test: "general" (General English) "academic" (Academic English) or "education" (Education Society). */
   format: ExamFormat;
   /** Short help in the student's interface language on the instructions screen (absent when it is English). */
   help?: { title: string; text: string; timer: string };

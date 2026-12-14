@@ -43,6 +43,9 @@ export const uz: Messages = {
     ielts: "IELTS",
     general: "General English",
     academic: "Academic English",
+    education: "Education Society",
+    /** What an Education Society exam calls its sections. */
+    educationSections: { vocabulary: "So‘zlar tarjimasi", mcq: "Test", writing: "Refleksiya" },
   },
 
   login: {
@@ -150,6 +153,7 @@ export const uz: Messages = {
     ieltsHelp: "Listening, Reading, Writing, Speaking · 0–9 ball (band)",
     generalHelp: "Universitet kurs testi: Listening, Reading, Grammar, Vocabulary, Writing · ballar (masalan, 5 × 20 = 100)",
     academicHelp: "Ikki bo‘limli kurs testi: Multiple Choice va Writing · ballar (masalan, 80 + 20 = 100)",
+    educationHelp: "Uch bo‘limli kurs imtihoni (ED110): so‘zlar tarjimasi, test va refleksiya savollari · ballar (masalan, 20 + 20 + 60 = 100)",
     switchConfirm: "Testni {type} turiga o‘tkazasizmi? Hozirgi savollar namuna bilan almashtiriladi — keyin faylingizni yuklang.",
     title: "Nomi",
     titlePlaceholder: "Mock Test 3 — Academic",
@@ -178,6 +182,11 @@ export const uz: Messages = {
         mcq: "A, B, C, D variantli savollar; avtomatik tekshiriladi.",
         writing: "Talabalar matn yozadi; mezonlar bo‘yicha o‘qituvchi yoki AI baholaydi.",
       },
+      education: {
+        vocabulary: "Inglizcha so‘zning tarjimasi yoziladi; avtomatik tekshiriladi.",
+        mcq: "A, B, C, D variantli savollar; avtomatik tekshiriladi.",
+        writing: "Ochiq savollarga o‘zbekcha javob yoziladi; o‘qituvchi yoki AI baholaydi.",
+      },
     },
     jsonError: "Test mazmunini o‘qib bo‘lmadi. Faylni qaytadan import qiling.",
     time: "Har bir bo‘lim vaqti",
@@ -195,6 +204,7 @@ export const uz: Messages = {
       "Testni talabalarga chop etilgan holida yuklang (masalan, Assignment 3 Version A). Bo‘limlar, topshiriqlar, savollar, variantlar, so‘z chegarasi va baholash mezonlari avtomatik o‘qiladi; faqat qog‘oz uchun qismlar o‘tkazib yuboriladi.",
     importAcademic:
       "Multiple choice savollari (1, 2, 3 … va A, B, C, D variantlari) hamda writing topshirig‘i bor faylni yuklang. Savollar, variantlar, javoblar kaliti, so‘z chegarasi va baholash mezonlari avtomatik o‘qiladi.",
+    importEducation: "Yakuniy nazorat faylini talabalarga chop etilgan holida yuklang (1-qism A — so‘zlar, 1-qism B — test, 2-qism — refleksiya). So‘zlar, savollar, variantlar, ball va vaqt avtomatik o‘qiladi. Javoblar kaliti faylda bo‘lmasa, uni pastda kiriting.",
     importIelts:
       "Testni Word’da shablon asosida yozing va yuklang. Bo‘limlar, savollar, javoblar va vaqt fayldan avtomatik o‘qiladi.",
     downloadTemplate: "{type} Word shablonini yuklab olish",
@@ -703,6 +713,11 @@ export const uz: Messages = {
     mcq: "Har bir savolga bitta to‘g‘ri variantni tanlang. Vaqt tugaguncha javobni o‘zgartirishingiz mumkin.",
     writing: "Matningizni katakka ingliz tilida yozing. So‘zlar soni pastda ko‘rinib turadi.",
     speaking: "Avval mikrofonni tekshiring. Savolni o‘qing, “Start recording” tugmasini bosing va ingliz tilida javob bering.",
+    education: {
+      vocabulary: "Har bir inglizcha so‘zning o‘zbekcha tarjimasini yozing. Tutuq belgisi (o‘, g‘) bo‘lmasa ham javob qabul qilinadi.",
+      mcq: "Har bir savolga bitta to‘g‘ri variantni tanlang. Vaqt tugaguncha javobni o‘zgartirishingiz mumkin.",
+      writing: "Ikkala savolga ham o‘zbek tilida yozma javob bering. Savollar orasida pastdagi tugmalar bilan o‘tasiz.",
+    },
     timer: "Vaqt Start tugmasini bosganingizda boshlanadi. Vaqt tugasa, javoblaringiz avtomatik topshiriladi.",
   },
 

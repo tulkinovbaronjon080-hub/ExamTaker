@@ -24,6 +24,20 @@ function acceptedAnswers(group: QuestionGroup, answer: string | string[]): strin
   return list.map(normalizeAnswer);
 }
 
+const APOSTROPHES = /['‘’`´ʻʼ′]/g;
+
+/**
+ * A word translated into Uzbek: "o‘qituvchi", "o'qituvchi" and "oqituvchi" are the same, as the sign is hard to type.
+ * Several translations ("jamoa, mahalla") are right when every one of them is.
+ */
+function isTranslation(given: string, answers: string[]): boolean {
+  const plain = (s: string) => normalizeAnswer(s.replace(APOSTROPHES, "")).replace(/[\s-]/g, "");
+  const right = new Set(answers.map(plain));
+  if (right.has(plain(given))) return plain(given).length > 0;
+  const parts = given.split(/[,;/]|\s+yoki\s+/i).map(plain).filter(Boolean);
+  return parts.length > 0 && parts.every((p) => right.has(p));
+}
+
 /** The words of a sentence; short and full forms are the same ("wasn't" = "was not", "there's" = "there is"). */
 const wordsOf = (s: string): string[] =>
   s
@@ -115,6 +129,8 @@ export function markGroups(
   answers: Record<string, string>,
   /** Typed answers may be a whole sentence with the asked words in it (see answerInSentence). */
   sentences = false,
+  /** Typed answers are translations into Uzbek (see isTranslation). */
+  translations = false,
 ): MarkedQuestion[] {
   const out: MarkedQuestion[] = [];
   for (const g of groups) {
@@ -125,7 +141,9 @@ export function markGroups(
       const norm = normalizeAnswer(given);
       const isCorrect =
         norm.length > 0 &&
-        (sentences && g.type === "gap" && answerPieces([q.answer].flat(), q.prompt)
+        (translations && g.type === "gap"
+          ? isTranslation(given, [q.answer].flat())
+          : sentences && g.type === "gap" && answerPieces([q.answer].flat(), q.prompt)
           ? answerInSentence(given, [q.answer].flat(), q.prompt) // one piece alone is not the answer
           : accepted.includes(norm) ||
             (g.type === "gap" &&
@@ -250,8 +268,8 @@ export function needsTeacher(content: TestContent): boolean {
 
 const ANSWER_PREFIX: Record<QuestionSectionKey, string> = { listening: "L", reading: "R", grammar: "G", vocabulary: "V", mcq: "M" };
 
-/** Course tests (General English, Academic English) give points; IELTS gives bands. */
-export const usesPoints = (content: TestContent) => content.format === "general" || content.format === "academic";
+/** Course tests (General English, Academic English, Education Society) give points; IELTS gives bands. */
+export const usesPoints = (content: TestContent) => (content.format ?? "ielts") !== "ielts"; // tests saved before there were formats have none
 
 /** Each section is worth 20 points unless the teacher sets another value. */
 export const DEFAULT_SECTION_POINTS = 20;
@@ -283,7 +301,7 @@ export function marksAreCurrent(content: TestContent, feedback: AttemptFeedback)
 /** Answers of one auto-marked section (null if the test does not have it). */
 export function markSection(content: TestContent, section: QuestionSectionKey, answers: Record<string, string>) {
   const groups = groupsOf(content, section);
-  return groups ? markGroups(ANSWER_PREFIX[section], groups, answers, section === "grammar") : null;
+  return groups ? markGroups(ANSWER_PREFIX[section], groups, answers, section === "grammar", content.format === "education") : null;
 }
 
 /** Sections of a General English test, in exam order, with the most points each can give. */

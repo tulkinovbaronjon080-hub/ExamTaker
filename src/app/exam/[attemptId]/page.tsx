@@ -75,7 +75,8 @@ export default async function ExamPage({ params }: PageProps<"/exam/[attemptId]"
   if (!props.deadline && (await getLocale()) !== "en") {
     const h = (await getMessages()).examHelp;
     const classroom = section === "listening" && (content.listening?.classroomMode || !hasListeningAudio(content));
-    props.help = { title: h.title, text: classroom ? h.listeningClassroom : h[section], timer: h.timer };
+    const education: Partial<Record<typeof section, string>> = content.format === "education" ? h.education : {};
+    props.help = { title: h.title, text: classroom ? h.listeningClassroom : (education[section] ?? h[section]), timer: h.timer };
   }
 
   if ((section === "grammar" || section === "vocabulary" || section === "mcq") && content[section]) {

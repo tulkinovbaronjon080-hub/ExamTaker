@@ -29,10 +29,15 @@ const SECTION_NAME = {
   speaking: "Speaking",
 } as const;
 
-const FORMAT_NAME = { ielts: "IELTS Academic", general: "General English", academic: "Academic English" } as const;
+const FORMAT_NAME = { ielts: "IELTS Academic", general: "General English", academic: "Academic English", education: "Education Society" } as const;
+/** An Education Society exam has its own names for its sections. */
+const EDUCATION_NAME: Partial<Record<ExamProps["section"], string>> = { vocabulary: "Words", mcq: "Test", writing: "Reflection" };
+const nameOf = ({ section, format }: Pick<ExamProps, "section" | "format">) =>
+  (format === "education" && EDUCATION_NAME[section]) || SECTION_NAME[section];
 
-/** "Write 70–100 words." / "Write at least 250 words." */
+/** "Write 70–100 words." / "Write at least 250 words."; nothing when any length will do. */
 function wordLimit(task: { minWords: number; maxWords?: number }) {
+  if (!task.minWords) return task.maxWords ? `Write up to ${task.maxWords} words.` : "";
   return task.maxWords ? `Write ${task.minWords}–${task.maxWords} words.` : `Write at least ${task.minWords} words.`;
 }
 
@@ -647,7 +652,7 @@ export function ExamShell(props: ExamProps) {
 
       {confirmOpen && (
         <ConfirmFinish
-          sectionName={SECTION_NAME[section]}
+          sectionName={nameOf(props)}
           unanswered={section === "writing" ? 0 : unanswered}
           unansweredNumbers={section === "writing" ? [] : allNumbers.filter((n) => !isAnswered(n))}
           flagged={flagList.length}
@@ -737,7 +742,7 @@ function Header(
     }
   }, [remaining, started]);
 
-  const sectionShort = `${SECTION_NAME[section].slice(0, 1)} ${sectionNumber}/${totalSections}`;
+  const sectionShort = `${nameOf(props).slice(0, 1)} ${sectionNumber}/${totalSections}`;
   const iconBtn =
     "inline-flex min-h-10 items-center gap-2 rounded-lg border border-exam-border px-2.5 text-sm font-medium whitespace-nowrap hover:bg-exam-muted sm:px-3";
 
@@ -761,9 +766,9 @@ function Header(
 
       <div className="mx-auto flex items-center gap-2 sm:gap-3">
         <span className="hidden text-sm text-exam-subtle sm:inline">
-          {SECTION_NAME[section]} · {sectionNumber}/{totalSections}
+          {nameOf(props)} · {sectionNumber}/{totalSections}
         </span>
-        <span className="text-xs font-semibold whitespace-nowrap text-exam-subtle sm:hidden" aria-label={`${SECTION_NAME[section]}, section ${sectionNumber} of ${totalSections}`}>
+        <span className="text-xs font-semibold whitespace-nowrap text-exam-subtle sm:hidden" aria-label={`${nameOf(props)}, section ${sectionNumber} of ${totalSections}`}>
           {sectionShort}
         </span>
         {started && (
@@ -803,7 +808,7 @@ function Header(
               ref={helpBox}
               className="animate-pop-in exam-scroll absolute right-0 mt-2 max-h-[70dvh] w-[min(22rem,calc(100vw-1.5rem))] origin-top-right overflow-y-auto rounded-xl border border-exam-border bg-exam-panel p-4 text-sm shadow-xl"
             >
-              <p className="font-semibold">Instructions: {SECTION_NAME[section]}</p>
+              <p className="font-semibold">Instructions: {nameOf(props)}</p>
               <ul className="mt-2 list-disc space-y-1 pl-5 leading-relaxed">
                 {instructionsFor(props).map((t) => (
                   <li key={t}>{t}</li>
@@ -930,8 +935,16 @@ function SaveState({ state }: { state: "idle" | "saving" | "saved" | "error" }) 
 /* ------------------------------------------------------------------ */
 
 /** Instructions to candidates for a section; shown before Start and again under Help. */
-function instructionsFor({ section, listening, writing }: ExamProps): string[] {
+function instructionsFor({ section, format, listening, writing }: ExamProps): string[] {
   const review = "Use the flag next to a question (Review) to mark it and come back to it later.";
+  if (format === "education" && section === "vocabulary") {
+    return [
+      "Type the Uzbek translation of each word in the box.",
+      "An answer without the apostrophe (o‘, g‘) is also accepted.",
+      "You can change your answers at any time until the time runs out.",
+      review,
+    ];
+  }
   const all: Record<typeof section, string[]> = {
     listening: listening?.classroomMode
       ? [
@@ -1015,7 +1028,7 @@ function IntroScreen(props: ExamProps) {
           </Link>
         )}
         <div className="rounded-2xl border border-exam-border bg-exam-panel p-6 shadow-sm sm:p-8">
-          <h1 className="text-3xl font-bold">{SECTION_NAME[section]}</h1>
+          <h1 className="text-3xl font-bold">{nameOf(props)}</h1>
           <p className="mt-2 text-sm text-exam-subtle">
             {FORMAT_NAME[format]} · Section {props.sectionNumber} of{" "}
             {props.totalSections}
@@ -1053,7 +1066,7 @@ function IntroScreen(props: ExamProps) {
             onClick={() => startTransition(() => beginSection(attemptId, section))}
             className="mt-6 w-full rounded-xl bg-exam-accent py-3.5 text-lg font-semibold text-exam-accent-fg transition hover:opacity-90 disabled:opacity-60"
           >
-            {pending ? "Starting…" : `Start ${SECTION_NAME[section]}`}
+            {pending ? "Starting…" : `Start ${nameOf(props)}`}
           </button>
         </div>
       </div>
@@ -1228,7 +1241,7 @@ function WritingBox({
       </p>
       <div className="mt-2 flex justify-between text-sm">
         <span className="text-exam-subtle">
-          {maxWords ? `${minWords}–${maxWords} words` : `Minimum ${minWords} words`}
+          {!minWords ? (maxWords ? `Up to ${maxWords} words` : "") : maxWords ? `${minWords}–${maxWords} words` : `Minimum ${minWords} words`}
         </span>
         <span className={`font-semibold tabular-nums ${outside ? "text-exam-warn" : "text-exam-ok"}`}>
           Word count: {words}

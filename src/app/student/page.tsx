@@ -1,3 +1,4 @@
+import { sectionNames } from "@/i18n/sections";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -134,7 +135,7 @@ export default async function StudentDashboard() {
                   {present.map((s) => (
                     <li key={s}>
                       <SectionChip section={s}>
-                        {m.common.sections[s]} · {fmt(t.minutesShort, { n: test.content[s]!.durationMinutes })}
+                        {sectionNames(m.common, test.content.format)[s]} · {fmt(t.minutesShort, { n: test.content[s]!.durationMinutes })}
                         {s !== "writing" && ` · ${fmt(t.questionsShort, { n: counts[s] })}`}
                       </SectionChip>
                     </li>

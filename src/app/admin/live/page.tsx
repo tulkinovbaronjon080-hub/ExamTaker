@@ -1,3 +1,4 @@
+import { sectionNames } from "@/i18n/sections";
 import { and, asc, desc, eq, gte, ne, type SQL, isNull } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -189,7 +190,7 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
                       <span className="block truncate font-medium text-slate-900">{name}</span>
                       <span className="mt-0.5 block text-xs text-slate-600">
                         {a.currentSection
-                          ? `${m.common.sections[a.currentSection]} · ${order.indexOf(a.currentSection) + 1}/${order.length}`
+                          ? `${sectionNames(m.common, content.format)[a.currentSection]} · ${order.indexOf(a.currentSection) + 1}/${order.length}`
                           : "—"}
                         {g && ` · ${g}`}
                       </span>
@@ -261,7 +262,7 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
                     </td>
                     <td className={ui.td}>{testTitle}</td>
                     <td className={cx(ui.td, "whitespace-nowrap")}>
-                      {a.currentSection ? m.common.sections[a.currentSection] : "—"}
+                      {a.currentSection ? sectionNames(m.common, content.format)[a.currentSection] : "—"}
                       {a.currentSection && (
                         <span className="text-slate-500">
                           {" "}
@@ -348,7 +349,7 @@ export default async function LivePage({ searchParams }: PageProps<"/admin/live"
                     <p className="text-xs text-slate-600">
                       {none || !a.currentSection
                         ? t.notBegun
-                        : fmt(t.stoppedBefore, { section: m.common.sections[a.currentSection], i: order.indexOf(a.currentSection) + 1, n: order.length })}
+                        : fmt(t.stoppedBefore, { section: sectionNames(m.common, content.format)[a.currentSection], i: order.indexOf(a.currentSection) + 1, n: order.length })}
                       {" · "}
                       {formatDate(a.lastSeenAt ?? a.startedAt)}
                       {(a.leftCount ?? 0) > 0 && ` · ${t.leftPage}: ${a.leftCount}`}

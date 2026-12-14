@@ -117,15 +117,22 @@ deletes it). Speaking recordings are 64 kbps, about 2.4 MB for 5 minutes. After 
 - **General English**: Listening, Reading, Grammar, Vocabulary, Writing; points per section.
   A typed Grammar answer also counts when it is a whole sentence with the asked words in it.
 - **Academic English**: Multiple Choice (marked automatically, 80 points unless you change it)
-  and Writing (by criteria, 20 points). Each type has its own Word template in the editor.
+  and Writing (by criteria, 20 points).
+- **Education Society** (course ED110): English words to translate into Uzbek (20 points) and a multiple-choice
+  test (20), both marked automatically, and two reflection questions (30 each). A translation counts with or without
+  the apostrophe of o‘ and g‘. The importer reads the printed paper with its answer sheet
+  (`src/lib/import/education.ts`).
 
-## AI marking of writing (General and Academic English)
+Each type has its own Word template in the editor.
 
-In the test editor, tick **AI marks the writing** for a General or Academic English test. When a
+## AI marking of writing (course tests)
+
+In the test editor, tick **AI marks the writing** for any test that is not IELTS. When a
 student submits, Google Gemini scores each criterion of the test and writes feedback;
 the result is labelled as AI's, and a teacher can change it at any time. IELTS writing
 and Speaking are still marked by a teacher. The AI is told to be a little generous and to ignore
 the length of the text; a **Punctuation** criterion gets full points instead of being judged.
+Education Society answers are judged by what they say, in Uzbek or another language, not by their language.
 
 - Create a key at <https://aistudio.google.com/apikey> and set `GEMINI_API_KEY`
   (locally in `.env.local`, on Vercel under **Settings → Environment Variables**, then

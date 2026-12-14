@@ -7,6 +7,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Document, Packer, Paragraph, Tab, TextRun } from "docx";
+import { EDUCATION_TEMPLATE_NOTES, EDUCATION_TEMPLATE_SAMPLE } from "../src/lib/import/education";
 import { ACADEMIC_TEMPLATE_NOTES, ACADEMIC_TEMPLATE_SAMPLE, GENERAL_TEMPLATE_NOTES, GENERAL_TEMPLATE_SAMPLE } from "../src/lib/import/general";
 import { TEMPLATE_NOTES, testToTemplate } from "../src/lib/import/template";
 import { SAMPLE_SPEAKING, SAMPLE_TEST } from "../src/lib/sample-test";
@@ -34,13 +35,13 @@ function paragraph(line: string): Paragraph {
   if (/^(Audio|Classroom|Title|Options title|Subtitle|Min words|Image|Preparation|Answer time):/.test(line)) {
     return new Paragraph({ children: [new TextRun({ text: line, color: "6D28D9" })] });
   }
-  if (/^SECTION\s+\d/.test(line)) {
+  if (/^(SECTION\s+\d|\d-qism)/.test(line)) {
     return new Paragraph({
       spacing: { before: 360, after: 120 },
       children: [new TextRun({ text: line, bold: true, size: 28, color: "1E3A8A" })],
     });
   }
-  if (/^(ANSWER KEY|MARKER USE ONLY)/.test(line)) {
+  if (/^(ANSWER KEY|JAVOBLAR KALITI|MARKER USE ONLY)/.test(line)) {
     return new Paragraph({ spacing: { before: 360 }, children: [new TextRun({ text: line, bold: true, color: "B91C1C" })] });
   }
   // Real Word tabs, so options like "A  tea<tab>B  coffee" stay on one line as in a printed test.
@@ -75,4 +76,9 @@ void write("academic-english-template.docx", "Academic English test template", [
   ...ACADEMIC_TEMPLATE_NOTES,
   "",
   ...ACADEMIC_TEMPLATE_SAMPLE.split("\n"),
+]);
+void write("education-society-template.docx", "Education Society exam template", [
+  ...EDUCATION_TEMPLATE_NOTES,
+  "",
+  ...EDUCATION_TEMPLATE_SAMPLE.split("\n"),
 ]);

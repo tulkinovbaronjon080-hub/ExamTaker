@@ -1,3 +1,4 @@
+import { sectionNames } from "@/i18n/sections";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { AnswerReview, ScoreCards, SpeakingReview, WritingReview } from "@/components/results";
@@ -26,11 +27,11 @@ function justSubmitted(at: Date | null): boolean {
 export default async function ResultsPage({ params }: PageProps<"/student/results/[attemptId]">) {
   const [user, msg, formatDate] = await Promise.all([requireUser(), getMessages(), dateFormatter()]);
   const t = msg.results;
-  const L = msg.common.sections;
   const { attemptId } = await params;
   const row = await loadAttemptWithTest(Number(attemptId));
   if (!row || row.attempt.userId !== user.id) notFound();
   const { attempt, test } = row;
+  const L = sectionNames(msg.common, test.content.format);
   if (attempt.status === "in_progress") redirect(`/exam/${attempt.id}`);
 
   const marked = QUESTION_SECTIONS.flatMap((s) => {

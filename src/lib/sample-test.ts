@@ -424,3 +424,82 @@ export const SAMPLE_ACADEMIC: TestContent = {
     ],
   },
 };
+
+/** Education Society (ED110): words (20), multiple choice (20) and two questions (2 × 30 = 60). The Word template has the same test. */
+export const SAMPLE_EDUCATION: TestContent = {
+  format: "education",
+  vocabulary: {
+    durationMinutes: 10,
+    points: 20,
+    parts: [
+      {
+        title: "",
+        groups: [
+          {
+            type: "gap",
+            instructions: "So‘zlarni o‘zbek tiliga tarjima qiling.",
+            questions: [
+              { n: 1, prompt: "teacher", answer: ["o‘qituvchi", "muallim", "ustoz"] },
+              { n: 2, prompt: "knowledge", answer: "bilim" },
+              { n: 3, prompt: "family", answer: "oila" },
+              { n: 4, prompt: "society", answer: "jamiyat" },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  mcq: {
+    durationMinutes: 15,
+    points: 20,
+    parts: [
+      {
+        title: "",
+        groups: [
+          {
+            type: "mcq",
+            instructions: "To‘g‘ri javobni tanlang.",
+            questions: [
+              {
+                n: 1,
+                prompt: "Maktabda davlat dasturi asosida o‘qib, attestat olish ta’limning qaysi turi?",
+                options: ["Formal ta’lim", "Informal ta’lim", "Mustaqil ta’lim", "Oilaviy ta’lim"],
+                answer: "A",
+              },
+              {
+                n: 2,
+                prompt: "O‘quvchi darsda xato javob berdi. O‘qituvchi uchun eng to‘g‘ri yo‘l qaysi?",
+                options: [
+                  "Uni sinf oldida tanqid qilish",
+                  "Javobni e’tiborsiz qoldirish",
+                  "Yo‘naltiruvchi savol bilan to‘g‘ri javobga olib kelish",
+                  "Darhol past baho qo‘yish",
+                ],
+                answer: "C",
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  writing: {
+    durationMinutes: 60,
+    tasks: [
+      {
+        prompt:
+          "Javobni 3 qadamda yozing: vaziyat, tahlil (kurs tushunchasi + olim, tadqiqot yoki qonun), xulosa.\n\nSizga kuchli ta’sir qilgan o‘qituvchini eslang. U darsni qanday olib borar edi? Uning qaysi usulini o‘z darsingizda qo‘llaysiz?",
+        minWords: 0,
+      },
+      {
+        prompt:
+          "Javobni 3 qadamda yozing: vaziyat, tahlil (kurs tushunchasi + olim, tadqiqot yoki qonun), xulosa.\n\nMaktabda kutubxonaga hech kim bormay qo‘ydi. Buning sabablari nimada? O‘quvchilarni kitobga qaytarish uchun ikki chora taklif qiling va asoslang.",
+        minWords: 0,
+      },
+    ],
+    rubric: [
+      { name: "1-savol", max: 30 },
+      { name: "2-savol", max: 30 },
+    ],
+  },
+};

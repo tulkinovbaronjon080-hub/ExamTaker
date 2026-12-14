@@ -2,7 +2,7 @@ import type { Role } from "@/db/schema";
 import type { ExamFormat } from "./test-schema";
 
 /** A test's subject when the teacher has not typed one. */
-const DEFAULT_SUBJECT: Record<ExamFormat, string> = { ielts: "IELTS", general: "General English", academic: "Academic English" };
+const DEFAULT_SUBJECT: Record<ExamFormat, string> = { ielts: "IELTS", general: "General English", academic: "Academic English", education: "Education Society" };
 
 export const DEFAULT_SUBJECTS = Object.values(DEFAULT_SUBJECT);
 

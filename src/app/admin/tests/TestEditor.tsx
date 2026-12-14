@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import { type AskFn, ConfirmContext, useConfirm } from "@/components/ConfirmDialog";
 import { Icon } from "@/components/icons";
 import { cx, ui } from "@/components/ui";
-import { SAMPLE_ACADEMIC, SAMPLE_GENERAL, SAMPLE_SPEAKING, SAMPLE_TEST } from "@/lib/sample-test";
+import { sectionNames } from "@/i18n/sections";
+import { SAMPLE_ACADEMIC, SAMPLE_EDUCATION, SAMPLE_GENERAL, SAMPLE_SPEAKING, SAMPLE_TEST } from "@/lib/sample-test";
 import { upload as uploadToBlob } from "@vercel/blob/client";
 import { extensionOf, IMPORT_TYPES, MAX_IMPORT_BYTES, MEDIA_TYPES, mediaFileName } from "@/lib/media";
 import { DEFAULT_RUBRIC, DEFAULT_SECTION_POINTS } from "@/lib/scoring";
-import { countQuestions, type ExamFormat, testContentSchema } from "@/lib/test-schema";
+import { countQuestions, EXAM_FORMATS, type ExamFormat, testContentSchema } from "@/lib/test-schema";
 import type { Messages } from "@/i18n";
 import { fmt } from "@/i18n/fmt";
 import { AnswerKey } from "./AnswerKey";
@@ -58,6 +59,7 @@ const SAMPLES: Record<ExamFormat, string> = {
   ielts: SAMPLE_JSON,
   general: JSON.stringify(SAMPLE_GENERAL, null, 2),
   academic: JSON.stringify(SAMPLE_ACADEMIC, null, 2),
+  education: JSON.stringify(SAMPLE_EDUCATION, null, 2),
 };
 
 type SectionName = "listening" | "reading" | "grammar" | "vocabulary" | "mcq" | "writing" | "speaking";
@@ -66,12 +68,13 @@ const SECTION_ORDER: SectionName[] = ["listening", "reading", "grammar", "vocabu
 /**
  * Sections the teacher can switch on or off ("taken on the computer"), per exam type.
  * IELTS always has Listening and Reading; a General English test may leave out any section.
- * Academic English has only multiple choice and writing.
+ * Academic English has only multiple choice and writing; Education Society also has words to translate.
  */
 const OPTIONAL = {
   ielts: ["writing", "speaking"],
   general: ["listening", "reading", "grammar", "vocabulary", "writing"],
   academic: ["mcq", "writing"],
+  education: ["vocabulary", "mcq", "writing"],
 } as const satisfies Record<ExamFormat, readonly SectionName[]>;
 const SECTION_TEMPLATES: Record<ExamFormat, Partial<Record<SectionName, unknown>>> = {
   ielts: { writing: SAMPLE_TEST.writing, speaking: SAMPLE_SPEAKING },
@@ -83,11 +86,13 @@ const SECTION_TEMPLATES: Record<ExamFormat, Partial<Record<SectionName, unknown>
     writing: SAMPLE_GENERAL.writing,
   },
   academic: { mcq: SAMPLE_ACADEMIC.mcq, writing: SAMPLE_ACADEMIC.writing },
+  education: { vocabulary: SAMPLE_EDUCATION.vocabulary, mcq: SAMPLE_EDUCATION.mcq, writing: SAMPLE_EDUCATION.writing },
 };
 const TEMPLATE_FILE: Record<ExamFormat, string> = {
   ielts: "/templates/ielts-test-template.docx",
   general: "/templates/general-english-template.docx",
   academic: "/templates/academic-english-template.docx",
+  education: "/templates/education-society-template.docx",
 };
 
 /** A course test's writing is marked out of the sum of its criteria (default 4 × 5 = 20). */
@@ -133,7 +138,6 @@ export function TestEditor({
   aiReady?: boolean;
 }) {
   const { editor: t, common } = texts;
-  const LABEL = common.sections;
   const [state, action, pending] = useActionState<SaveTestState, FormData>(saveTest, {});
   // Controlled fields: React resets uncontrolled form fields after an action completes.
   const [title, setTitle] = useState(test?.title ?? "");
@@ -142,6 +146,18 @@ export function TestEditor({
   const [published, setPublished] = useState(test?.published ?? false);
   const [showAnswers, setShowAnswers] = useState(test?.showAnswers ?? true);
   const [content, setContent] = useState(test?.content ?? SAMPLE_JSON);
+  // The content as edited (even if it does not validate yet), to see its type and which sections it has.
+  const raw = useMemo(() => {
+    try {
+      const j: unknown = JSON.parse(content);
+      return j && typeof j === "object" && !Array.isArray(j) ? (j as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
+  }, [content]);
+  // IELTS (bands) or a course test (points). Stored in the test content.
+  const format = EXAM_FORMATS.find((f) => f === raw?.format) ?? "ielts";
+  const LABEL = useMemo(() => sectionNames(common, format), [common, format]);
   const [rules, setRules] = useState<Rules>(test?.rules ?? NEW_RULES);
   const setRule = <K extends keyof Rules>(key: K, value: Rules[K]) => setRules((r) => ({ ...r, [key]: value }));
   const [deleting, startDelete] = useTransition();
@@ -249,16 +265,6 @@ export function TestEditor({
     return data.url;
   }
 
-  // The content as edited (even if it does not validate yet), to see which sections it has.
-  const raw = useMemo(() => {
-    try {
-      const j: unknown = JSON.parse(content);
-      return j && typeof j === "object" && !Array.isArray(j) ? (j as Record<string, unknown>) : null;
-    } catch {
-      return null;
-    }
-  }, [content]);
-
   // Classroom listening: the teacher plays the recording through the room speakers.
   const listening = raw?.listening && typeof raw.listening === "object" ? (raw.listening as Record<string, unknown>) : undefined;
   const classroomMode = Boolean(listening?.classroomMode);
@@ -268,8 +274,6 @@ export function TestEditor({
       )
     : [];
 
-  // IELTS (bands) or General English (points). Stored in the test content.
-  const format: ExamFormat = raw?.format === "general" || raw?.format === "academic" ? raw.format : "ielts";
   /** A course test: points and writing criteria instead of bands. */
   const course = format !== "ielts";
 
@@ -423,12 +427,13 @@ export function TestEditor({
         <section className={cx(ui.card, "space-y-5 p-6")}>
           <fieldset>
             <legend className="mb-2 text-sm font-semibold text-slate-900">{t.examType}</legend>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" role="radiogroup" aria-label={t.examType}>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" role="radiogroup" aria-label={t.examType}>
               {(
                 [
                   ["ielts", common.ielts, t.ieltsHelp],
                   ["general", common.general, t.generalHelp],
                   ["academic", common.academic, t.academicHelp],
+                  ["education", common.education, t.educationHelp],
                 ] as [ExamFormat, string, string][]
               ).map(([value, label, help]) => (
                 <label
@@ -526,7 +531,7 @@ export function TestEditor({
             {course && (
               <p className="mb-2 text-xs text-slate-500">{t.onComputerHelp}</p>
             )}
-            <div className={cx("grid gap-3 sm:grid-cols-2", format === "general" && "lg:grid-cols-3")}>
+            <div className={cx("grid gap-3 sm:grid-cols-2", OPTIONAL[format].length > 2 && "lg:grid-cols-3")}>
               {OPTIONAL[format].map((key) => {
                 const help = (t.optional[format] as Partial<Record<SectionName, string>>)[key];
                 const label = fmt(t.sectionOnComputer, { section: LABEL[key] });
@@ -819,7 +824,7 @@ export function TestEditor({
           <div className="p-6">
             <h2 className="text-sm font-semibold text-slate-900">{t.importTitle}</h2>
             <p className="mt-1 text-sm text-slate-500">
-              {{ ielts: t.importIelts, general: t.importGeneral, academic: t.importAcademic }[format]}{" "}
+              {{ ielts: t.importIelts, general: t.importGeneral, academic: t.importAcademic, education: t.importEducation }[format]}{" "}
               <a href={TEMPLATE_FILE[format]} download className="font-semibold text-indigo-600 hover:text-indigo-500">
                 {fmt(t.downloadTemplate, { type: common[format] })}
               </a>

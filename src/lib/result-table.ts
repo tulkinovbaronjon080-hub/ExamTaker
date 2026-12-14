@@ -94,6 +94,7 @@ export const STATUS_LABEL: Record<AttemptStatus, string> = {
   graded: "Graded",
 };
 
+const EDUCATION_LABEL: Record<string, string> = { vocabulary: "Words", mcq: "Test", writing: "Reflection" };
 const SECTION_LABEL: Record<string, string> = {
   listening: "Listening",
   reading: "Reading",
@@ -139,7 +140,7 @@ export function resultTable(content: TestContent, rows: ResultRow[]): ResultTabl
     const { max } = generalTotal(content, {});
     const columns: Column[] = [
       ...BASE,
-      ...sections.map((s): Column => ({ header: `${SECTION_LABEL[s.key]} (/${s.max})`, width: 14, kind: "number" })),
+      ...sections.map((s): Column => ({ header: `${(content.format === "education" && EDUCATION_LABEL[s.key]) || SECTION_LABEL[s.key]} (/${s.max})`, width: 14, kind: "number" })),
       { header: `Total (/${max})`, width: 12, kind: "number" },
       { header: "%", width: 8, kind: "percent" },
     ];

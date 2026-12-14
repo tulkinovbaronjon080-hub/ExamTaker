@@ -1,3 +1,4 @@
+import { sectionNames } from "@/i18n/sections";
 import { and, desc, eq, ne, type SQL, isNull } from "drizzle-orm";
 import type { Metadata } from "next";
 import { cx, EmptyState, PageHeader, ui } from "@/components/ui";
@@ -44,6 +45,7 @@ export default async function StatsPage({ searchParams }: PageProps<"/admin/stat
         .innerJoin(users, eq(attempts.userId, users.id))
         .where(and(...where))
     : [];
+  const names = sectionNames(m.common, test?.content.format);
   const stats = test ? testStats(test.content, rows.map((r) => r.attempt)) : null;
   const hardest = stats ? [...stats.questions].filter((q) => q.rate < HARD).sort((a, b) => a.rate - b.rate).slice(0, 10) : [];
   const show = (v: number | null, outOf: number | null) => (v == null ? "—" : outOf == null ? v.toFixed(1) : formatPoints(v));
@@ -104,7 +106,7 @@ export default async function StatsPage({ searchParams }: PageProps<"/admin/stat
                     return (
                       <tr key={s.key} className={last ? "bg-slate-50/70 font-semibold" : undefined}>
                         <td className={ui.td}>
-                          {s.key === "total" ? t.total : s.key === "overall" ? m.common.overall : m.common.sections[s.key]}
+                          {s.key === "total" ? t.total : s.key === "overall" ? m.common.overall : names[s.key]}
                           <span className="ml-1 text-xs font-normal text-slate-500">
                             {s.outOf == null ? t.band : `/ ${formatPoints(s.outOf)}`}
                           </span>
@@ -131,7 +133,7 @@ export default async function StatsPage({ searchParams }: PageProps<"/admin/stat
               <ul className="flex flex-wrap gap-2">
                 {hardest.map((q) => (
                   <li key={`${q.section}-${q.n}`} className="rounded-lg bg-red-50 px-3 py-1.5 text-sm text-red-800 ring-1 ring-red-200">
-                    {m.common.sections[q.section]} · {fmt(t.questionShort, { n: q.n })} — <strong>{pct(q.rate)}</strong>
+                    {names[q.section]} · {fmt(t.questionShort, { n: q.n })} — <strong>{pct(q.rate)}</strong>
                   </li>
                 ))}
               </ul>
@@ -156,7 +158,7 @@ export default async function StatsPage({ searchParams }: PageProps<"/admin/stat
                   <tbody className="divide-y divide-slate-100">
                     {stats.questions.map((q) => (
                       <tr key={`${q.section}-${q.n}`} className={q.rate < HARD ? "bg-red-50/50" : undefined}>
-                        <td className={cx(ui.td, "text-slate-500")}>{m.common.sections[q.section]}</td>
+                        <td className={cx(ui.td, "text-slate-500")}>{names[q.section]}</td>
                         <td className={cx(ui.td, "text-right tabular-nums")}>{q.n}</td>
                         <td className={cx(ui.td, "max-w-64 truncate")} title={q.answer}>
                           {q.answer}

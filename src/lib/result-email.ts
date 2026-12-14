@@ -1,3 +1,4 @@
+import { sectionNames } from "@/i18n/sections";
 import type { Attempt, Test } from "@/db/schema";
 import type { Messages } from "@/i18n";
 import { fmt } from "@/i18n/fmt";
@@ -51,7 +52,7 @@ export function resultEmail({
 }): { subject: string; html: string; text: string } {
   const { content } = test;
   const { email: t, results: r } = m;
-  const L = m.common.sections;
+  const L = sectionNames(m.common, content.format);
   const fb = attempt.feedback;
   const points = usesPoints(content);
   const byAi = fb.ai?.status === "done";
@@ -105,7 +106,7 @@ export function resultEmail({
   ].filter((c): c is readonly [string, string] => Boolean(c));
   const writing = (content.writing?.tasks ?? []).map((_, i) => {
     const text = attempt.answers[`W${i + 1}`] ?? "";
-    return `<h2 style="${H2}">${esc(fmt(r.writingTask, { n: i + 1 }))}</h2><div style="${BOX}">${text.trim() ? multiline(text) : `<em>${esc(r.noAnswer)}</em>`}</div>`;
+    return `<h2 style="${H2}">${esc(content.format === "education" ? `${L.writing} ${i + 1}` : fmt(r.writingTask, { n: i + 1 }))}</h2><div style="${BOX}">${text.trim() ? multiline(text) : `<em>${esc(r.noAnswer)}</em>`}</div>`;
   });
 
   const html = `<!DOCTYPE html>

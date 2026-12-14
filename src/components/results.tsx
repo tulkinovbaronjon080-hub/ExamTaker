@@ -1,3 +1,4 @@
+import { sectionNames } from "@/i18n/sections";
 import { Icon } from "@/components/icons";
 import { aiGradingPending } from "@/lib/ai-grading";
 import type { Attempt, CriteriaScores, SectionKey } from "@/db/schema";
@@ -83,7 +84,7 @@ export async function ScoreCards({ attempt, content }: { attempt: Attempt; conte
 async function PointCards({ attempt, content }: { attempt: Attempt; content: TestContent }) {
   const m = await getMessages();
   const t = m.results;
-  const SECTION_LABEL: Record<SectionKey, string> = m.common.sections;
+  const SECTION_LABEL: Record<SectionKey, string> = sectionNames(m.common, content.format);
   const sections = generalSections(content);
   const points = attempt.feedback.points ?? {};
   const { total, max } = generalTotal(content, points);
@@ -327,7 +328,7 @@ export async function WritingReview({
         return (
           <div key={i} className={cx(ui.card, "p-5")}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-semibold text-slate-900">{fmt(t.writingTask, { n: i + 1 })}</h3>
+              <h3 className="font-semibold text-slate-900">{content.format === "education" ? `${m.common.educationSections.writing} ${i + 1}` : fmt(t.writingTask, { n: i + 1 })}</h3>
               <span
                 className={cx("text-sm font-medium", words < task.minWords || tooLong ? "text-amber-700" : "text-slate-500")}
               >
@@ -368,7 +369,7 @@ export async function WritingReview({
                   </div>
                 ))}
                 <div className="rounded-xl bg-indigo-50 p-3">
-                  <dt className="text-xs text-indigo-600">{m.common.sections.writing}</dt>
+                  <dt className="text-xs text-indigo-600">{sectionNames(m.common, content.format).writing}</dt>
                   <dd className="mt-1 text-lg font-bold text-indigo-700">
                     {formatPoints(rubricScores.reduce((s, x) => s + x, 0))}
                     <span className="text-sm font-normal"> / {rubric.reduce((s, c) => s + c.max, 0)}</span>

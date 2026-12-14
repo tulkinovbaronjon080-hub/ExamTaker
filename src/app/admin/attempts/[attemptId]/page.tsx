@@ -1,3 +1,4 @@
+import { sectionNames } from "@/i18n/sections";
 import { and, count, eq, isNull, ne } from "drizzle-orm";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -137,7 +138,7 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
         </div>
         <div className="min-w-0 space-y-6 xl:col-start-1 xl:row-start-2">
           {marked.map((m) => (
-            <AnswerReview key={m.section} title={fmt(t.answers, { section: msg.common.sections[m.section] })} marked={m.marked} seen={shownNumbers(test.content, m.section, attempt)} staff />
+            <AnswerReview key={m.section} title={fmt(t.answers, { section: sectionNames(msg.common, test.content.format)[m.section] })} marked={m.marked} seen={shownNumbers(test.content, m.section, attempt)} staff />
           ))}
         </div>
         <div className="xl:col-start-2 xl:row-span-2 xl:row-start-1">

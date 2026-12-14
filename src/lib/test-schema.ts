@@ -196,9 +196,16 @@ const speakingSection = z.object({
 });
 
 /** Academic English: multiple choice and writing only, marked in points like General English.
- * IELTS: bands 0–9. General English (university course tests): points per section, e.g. 5 × 20 = 100. */
-export const EXAM_FORMATS = ["ielts", "general", "academic"] as const;
+ * IELTS: bands 0–9. General English (university course tests): points per section, e.g. 5 × 20 = 100.
+ * Education Society (ED110): words to translate, multiple choice and two questions answered in Uzbek, in points. */
+export const EXAM_FORMATS = ["ielts", "general", "academic", "education"] as const;
 export type ExamFormat = (typeof EXAM_FORMATS)[number];
+
+/** Formats with a fixed set of automatically marked sections (Writing may always be added). */
+const ONLY: Partial<Record<ExamFormat, { sections: string[]; message: string }>> = {
+  academic: { sections: ["mcq"], message: "An Academic English test has only Multiple Choice and Writing." },
+  education: { sections: ["vocabulary", "mcq"], message: "An Education Society test has only Words, Test and Reflection." },
+};
 
 export const testContentSchema = z
   .object({
@@ -224,14 +231,13 @@ export const testContentSchema = z
     ) {
       ctx.addIssue({ code: "custom", message: "A test needs at least one section." });
     }
-    // The multiple-choice section belongs to Academic English, which has nothing else but Writing.
-    const academic = content.format === "academic";
+    const only = ONLY[content.format];
     for (const key of ["listening", "reading", "grammar", "vocabulary", "speaking", "mcq"] as const) {
-      if (content[key] && academic !== (key === "mcq")) {
+      if (content[key] && (only ? !only.sections.includes(key) : key === "mcq")) {
         ctx.addIssue({
           code: "custom",
           path: [key],
-          message: academic ? "An Academic English test has only Multiple Choice and Writing." : "Only Academic English tests have this section.",
+          message: only?.message ?? "Only Academic English and Education Society tests have this section.",
         });
       }
     }
