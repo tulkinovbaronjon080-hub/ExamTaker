@@ -11,7 +11,7 @@ import { requireUser } from "@/lib/auth";
 import { photoMissing } from "@/lib/exam-photo";
 import { optionOrder } from "@/lib/exam-rules";
 import { shownNumbers, shuffleGroup } from "@/lib/question-order";
-import { groupsOf, QUESTION_SECTIONS, type QuestionGroup, type QuestionSectionKey, stripAnswers } from "@/lib/test-schema";
+import { countQuestions, groupsOf, QUESTION_SECTIONS, type QuestionGroup, type QuestionSectionKey, stripAnswers } from "@/lib/test-schema";
 
 // The browser must not offer to translate the exam.
 export const metadata: Metadata = { title: "Exam", other: { google: "notranslate" } };
@@ -66,6 +66,11 @@ export default async function ExamPage({ params }: PageProps<"/exam/[attemptId]"
     totalSections: order.length,
     durationMinutes: content.totalMinutes ?? content[section]!.durationMinutes,
     wholeExam: content.totalMinutes != null,
+    sections: order.map((s) => {
+      const total = countQuestions(content)[s];
+      const answered = Object.entries(attempt.answers).filter(([k, v]) => k.startsWith(SECTION_PREFIX[s]) && v.trim()).length;
+      return { section: s, total, answered: Math.min(answered, total) };
+    }),
     deadline: sectionDeadline(attempt, content),
     serverNow: serverNow(),
     answers,

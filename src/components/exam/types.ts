@@ -56,6 +56,8 @@ export type ExamProps = {
   /** Of this section, or of the whole exam when it has one clock (wholeExam). */
   durationMinutes: number;
   wholeExam: boolean;
+  /** Every section in order, with how much of it was answered when this one opened. */
+  sections: { section: SectionKey; answered: number; total: number }[];
   /** Epoch ms when the section closes; null = instructions screen. */
   deadline: number | null;
   serverNow: number;

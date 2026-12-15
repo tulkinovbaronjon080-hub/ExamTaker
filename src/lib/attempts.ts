@@ -166,6 +166,21 @@ export async function advanceSection(attempt: Attempt, content: TestContent): Pr
 }
 
 /**
+ * Open another section of an exam with one time for everything, forwards or back; the clock runs on.
+ * (With a time for each section they are taken in order, see advanceSection.)
+ */
+export async function openSection(attempt: Attempt, content: TestContent, to: SectionKey): Promise<Attempt> {
+  const deadline = sectionDeadline(attempt, content);
+  if (!content.totalMinutes || !content[to] || attempt.status !== "in_progress" || deadline == null || Date.now() >= deadline) return attempt;
+  const [updated] = await db
+    .update(attempts)
+    .set({ currentSection: to, lastSeenAt: new Date() })
+    .where(and(eq(attempts.id, attempt.id), eq(attempts.status, "in_progress")))
+    .returning();
+  return updated ?? (await loadAttemptWithTest(attempt.id))!.attempt;
+}
+
+/**
  * Skip any sections whose time (plus grace) has fully run out, e.g. after the student closed the tab.
  * late (see isLate): sections not begun are skipped too, so the attempt is submitted with what it has.
  */
@@ -203,7 +218,7 @@ export async function closeExpiredAttempts(): Promise<void> {
   }
 }
 
-/** Merge answers for the current section only. Returns false if the section is closed. */
+/** Merge one section's answers: the current one, or any while one clock runs for the whole exam. Returns false if it is closed. */
 export async function mergeAnswers(
   attempt: Attempt,
   content: TestContent,
@@ -213,7 +228,7 @@ export async function mergeAnswers(
   const deadline = sectionDeadline(attempt, content);
   if (
     attempt.status !== "in_progress" ||
-    attempt.currentSection !== section ||
+    !(attempt.currentSection === section || (content.totalMinutes && content[section])) ||
     deadline == null ||
     Date.now() > deadline + SAVE_GRACE_MS
   ) {

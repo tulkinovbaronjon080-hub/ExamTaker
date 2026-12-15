@@ -9,16 +9,28 @@ type Props = {
   volume: number;
   /** Called when a new recording starts, so the view can follow the audio part. */
   onPartChange: (part: number) => void;
+  /** The student is leaving for another section: the recording ends here, so going away is never a pause. */
+  stopped: boolean;
 };
 
 type Saved = { index: number; time: number; finished: boolean };
+
+/** The recording has begun and is not over yet. */
+export function recordingUnderWay(storageKey: string): boolean {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null") as Saved | null;
+    return saved != null && !saved.finished && (saved.index > 0 || saved.time > 0);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Plays the recordings once, in order, with no pause or seek controls —
  * as in the real test. Position is kept in localStorage so a page reload
  * resumes where the candidate was instead of restarting.
  */
-export function ListeningPlayer({ storageKey, audio, volume, onPartChange }: Props) {
+export function ListeningPlayer({ storageKey, audio, volume, onPartChange, stopped }: Props) {
   const ref = useRef<HTMLAudioElement>(null);
   const [state, setState] = useState<Saved>({ index: 0, time: 0, finished: audio.length === 0 });
   const [loaded, setLoaded] = useState(false);
@@ -52,6 +64,15 @@ export function ListeningPlayer({ storageKey, audio, volume, onPartChange }: Pro
     return () => el?.pause();
   }, []);
 
+  useEffect(() => {
+    if (!stopped) return;
+    ref.current?.pause();
+    const over: Saved = { index: audio.length - 1, time: 0, finished: true };
+    localStorage.setItem(storageKey, JSON.stringify(over));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the shell ended the recording
+    setState(over);
+  }, [stopped, audio.length, storageKey]);
+
   // Load the current recording, seek to the saved time and start playing.
   useEffect(() => {
     const el = ref.current;
@@ -78,6 +99,7 @@ export function ListeningPlayer({ storageKey, audio, volume, onPartChange }: Pro
 
   function handleTimeUpdate() {
     const el = ref.current!;
+    if (stopped) return;
     if (el.duration) setProgress(el.currentTime / el.duration);
     persist({ index: state.index, time: el.currentTime, finished: false });
   }

@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import { beginSection, finishSection, heartbeat, reportLeave, saveAnswers } from "@/app/exam/actions";
+import { beginSection, finishSection, goToSection, heartbeat, reportLeave, saveAnswers } from "@/app/exam/actions";
 import { Icon } from "@/components/icons";
 import { countWords } from "@/lib/scoring";
-import { ListeningPlayer } from "./ListeningPlayer";
+import { ListeningPlayer, recordingUnderWay } from "./ListeningPlayer";
 import { OptionOrderContext, QuestionGroups, ShownNumbersContext, useShownNumber } from "./QuestionGroups";
 
 /** How often answers are saved while the student works. */
@@ -15,6 +16,7 @@ import { MicCheck } from "./MicCheck";
 import { SpeakingQuestion } from "./SpeakingQuestion";
 import { inSystemPrompt } from "./focus-guard";
 import { type ExamPart, type ExamProps, PREFIX } from "./types";
+import type { SectionKey } from "@/db/schema";
 
 type Theme = "standard" | "dark" | "yellow";
 type Settings = { theme: Theme; zoom: number; volume: number };
@@ -120,6 +122,11 @@ function useDismiss(open: boolean, close: () => void, box: React.RefObject<HTMLE
   }, [open, box, trigger]);
 }
 
+/** Forget what this browser kept for a section, or with "exam:12" for the whole attempt. */
+function clearStored(prefix: string) {
+  for (const key of Object.keys(localStorage)) if (key.startsWith(`${prefix}:`)) localStorage.removeItem(key);
+}
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 function formatClock(ms: number) {
@@ -142,7 +149,7 @@ export function ExamShell(props: ExamProps) {
   const [answers, setAnswers] = useState<Record<string, string>>(props.answers);
   const [flagList, setFlagList] = useStoredState<number[]>(`${storagePrefix}:flags`, []);
   const flagged = useMemo(() => new Set(flagList), [flagList]);
-  const [activePart, setActivePart] = useState(0);
+  const [storedPart, setActivePart] = useStoredState(`${storagePrefix}:part`, 0);
   const [currentQ, setCurrentQ] = useState<number | null>(null);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -151,7 +158,8 @@ export function ExamShell(props: ExamProps) {
   const [timeUp, setTimeUp] = useState(false);
   // With one clock for the whole exam the next section opens at once, except where the student has to put on a
   // headset or test the microphone first (the clock runs on meanwhile).
-  const [ready, setReady] = useState(!(props.wholeExam && props.sectionNumber > 1 && (section === "listening" || section === "speaking")));
+  // Once is enough: coming back to the section later opens it at once.
+  const [ready, setReady] = useStoredState(`${storagePrefix}:ready`, !(props.wholeExam && props.sectionNumber > 1 && (section === "listening" || section === "speaking")));
   const [pending, startTransition] = useTransition();
 
   const remaining = useRemaining(deadline, props.serverNow);
@@ -179,6 +187,7 @@ export function ExamShell(props: ExamProps) {
     return (props.writing?.tasks ?? []).map((_, i) => ({ label: `Part ${i + 1}`, numbers: [i + 1] }));
   }, [props.listening, props.questions, props.reading, props.writing, props.speaking]);
 
+  const activePart = Math.min(storedPart, parts.length - 1);
   const allNumbers = useMemo(() => parts.flatMap((p) => p.numbers), [parts]);
   const isAnswered = useCallback((n: number) => Boolean(answers[`${prefix}${n}`]?.trim()), [answers, prefix]);
   const unanswered = allNumbers.filter((n) => !isAnswered(n)).length;
@@ -342,11 +351,41 @@ export function ExamShell(props: ExamProps) {
         await stopRecording.current?.();
         await finishSection(attemptId, section, answersRef.current);
       } finally {
-        localStorage.removeItem(`${storagePrefix}:flags`);
-        localStorage.removeItem(`${storagePrefix}:audio`);
+        clearStored(props.wholeExam ? `exam:${attemptId}` : storagePrefix);
       }
     });
-  }, [attemptId, section, storagePrefix]);
+  }, [attemptId, section, storagePrefix, props.wholeExam]);
+
+  /* ---------- moving between sections (one clock for the whole exam) ---------- */
+  const isLast = props.sectionNumber === props.totalSections;
+  const [openingTo, setOpeningTo] = useState<SectionKey | null>(null);
+  const [leavingAudioFor, setLeavingAudioFor] = useState<SectionKey | null>(null);
+  const [audioStopped, setAudioStopped] = useState(false);
+  const openSection = (to: SectionKey) => {
+    setConfirmOpen(false);
+    setLeavingAudioFor(null);
+    setOpeningTo(to);
+    startTransition(async () => {
+      // A speaking answer still being recorded is stopped and saved first.
+      await stopRecording.current?.();
+      dirty.current = false;
+      try {
+        await goToSection(attemptId, section, to, answersRef.current);
+      } catch (e) {
+        unstable_rethrow(e);
+        // No connection: stay here; saving keeps trying by itself and says so.
+        dirty.current = true;
+        setOpeningTo(null);
+        void flush();
+      }
+    });
+  };
+  const askToOpen = (to: SectionKey) => {
+    if (to === section) return;
+    if (props.listening && !props.listening.classroomMode && recordingUnderWay(`${storagePrefix}:audio`)) setLeavingAudioFor(to);
+    else openSection(to);
+  };
+  const sections = props.sections.map((s) => (s.section === section ? { ...s, answered: allNumbers.length - unanswered } : s));
 
   useEffect(() => {
     if (remaining !== null && remaining <= 0 && !timeUp) {
@@ -369,7 +408,7 @@ export function ExamShell(props: ExamProps) {
         (el?.querySelector("[data-q]") as HTMLElement | null)?.focus({ preventScroll: true });
       });
     },
-    [parts, section],
+    [parts, section, setActivePart],
   );
 
   const step = (dir: 1 | -1) => {
@@ -432,9 +471,13 @@ export function ExamShell(props: ExamProps) {
         saveState={saveState}
         settings={settings}
         onSettings={setSettings}
-        onFinish={() => setConfirmOpen(true)}
+        onFinish={() => (props.wholeExam && !isLast ? askToOpen(props.sections[props.sectionNumber].section) : setConfirmOpen(true))}
         finishing={pending}
       />
+
+      {deadline != null && props.wholeExam && props.totalSections > 1 && (
+        <SectionBar sections={sections} current={section} format={props.format} disabled={pending} onOpen={askToOpen} />
+      )}
 
       {deadline != null && saveState === "error" && offline && (
         <div
@@ -487,6 +530,7 @@ export function ExamShell(props: ExamProps) {
                 audio={props.listening.audio}
                 volume={settings.volume}
                 onPartChange={setActivePart}
+                stopped={audioStopped}
               />
               <label className="flex items-center gap-2 text-sm">
                 <Icon name="speaker" />
@@ -537,7 +581,7 @@ export function ExamShell(props: ExamProps) {
                   labels={["Passage", "Questions"]}
                   pane={mobilePane}
                   onPane={setMobilePane}
-                  left={<ReadingPassage passage={passage} />}
+                  left={<ReadingPassage passage={passage} storageKey={`${storagePrefix}:highlights:${i}`} />}
                   right={
                     <div className="px-6 py-6">
                       <QuestionGroups
@@ -659,8 +703,13 @@ export function ExamShell(props: ExamProps) {
           unanswered={section === "writing" ? 0 : unanswered}
           unansweredNumbers={section === "writing" ? [] : allNumbers.filter((n) => !isAnswered(n))}
           flagged={flagList.length}
-          isLast={props.sectionNumber === props.totalSections}
-          wholeExam={props.wholeExam}
+          isLast={isLast}
+          otherSections={
+            props.wholeExam
+              ? sections.filter((s) => s.section !== section && s.answered < s.total).map((s) => ({ ...s, name: nameOf({ section: s.section, format: props.format }) }))
+              : []
+          }
+          onOpenSection={openSection}
           remaining={remaining ?? 0}
           writingWords={
             section === "writing"
@@ -677,10 +726,28 @@ export function ExamShell(props: ExamProps) {
         />
       )}
 
+      {leavingAudioFor && (
+        <ExamDialog
+          title="Leave Listening now?"
+          cancelLabel="Keep listening"
+          confirmLabel="Leave Listening"
+          onCancel={() => setLeavingAudioFor(null)}
+          onConfirm={() => {
+            setAudioStopped(true);
+            openSection(leavingAudioFor);
+          }}
+        >
+          <p className="mt-3 text-sm">
+            The recording is still playing. If you leave, it <strong>stops and you will not hear the rest</strong>. You can
+            come back to the questions later.
+          </p>
+        </ExamDialog>
+      )}
+
       {(pending || timeUp) && (
         <div className="animate-fade-in fixed inset-0 z-50 grid place-items-center bg-black/50 backdrop-blur-sm">
           <div className="animate-pop-in rounded-xl bg-exam-panel px-8 py-6 text-center shadow-2xl">
-            <p className="text-lg font-bold">{timeUp ? "Time is up" : "Submitting section…"}</p>
+            <p className="text-lg font-bold">{timeUp ? "Time is up" : openingTo ? `Opening ${nameOf({ section: openingTo, format: props.format })}…` : "Submitting…"}</p>
             <p className="mt-1 text-sm text-exam-subtle">Your answers are being saved. Please wait.</p>
           </div>
         </div>
@@ -773,9 +840,12 @@ function Header(
         <span className="hidden text-sm text-exam-subtle sm:inline">
           {nameOf(props)} · {sectionNumber}/{totalSections}
         </span>
-        <span className="text-xs font-semibold whitespace-nowrap text-exam-subtle sm:hidden" aria-label={`${nameOf(props)}, section ${sectionNumber} of ${totalSections}`}>
-          {sectionShort}
-        </span>
+        {/* With one clock the section buttons below already show this, and a phone has no room for both. */}
+        {!(started && wholeExam && totalSections > 1) && (
+          <span className="text-xs font-semibold whitespace-nowrap text-exam-subtle sm:hidden" aria-label={`${nameOf(props)}, section ${sectionNumber} of ${totalSections}`}>
+            {sectionShort}
+          </span>
+        )}
         {started && (
           <div
             role="timer"
@@ -910,11 +980,61 @@ function Header(
             disabled={finishing}
             className="inline-flex min-h-10 items-center rounded-lg border-2 border-exam-accent px-3 text-sm font-semibold whitespace-nowrap text-exam-accent transition hover:bg-exam-muted disabled:opacity-50 sm:px-4"
           >
-            {sectionNumber === totalSections ? "Submit test" : "Finish section"}
+            {sectionNumber === totalSections ? "Submit test" : wholeExam ? "Next section" : "Finish section"}
           </button>
         )}
       </div>
     </header>
+  );
+}
+
+/** With one clock for the whole exam: every section, with how much of it is answered, to go to at any time. */
+function SectionBar({
+  sections,
+  current,
+  format,
+  disabled,
+  onOpen,
+}: {
+  sections: ExamProps["sections"];
+  current: SectionKey;
+  format: ExamProps["format"];
+  disabled: boolean;
+  onOpen: (to: SectionKey) => void;
+}) {
+  // On a phone the buttons scroll sideways: keep the open section's in view.
+  const bar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    bar.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [current]);
+  return (
+    <nav
+      ref={bar}
+      aria-label="Sections"
+      className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-exam-border bg-exam-panel px-3 py-1.5 sm:px-5"
+    >
+      {sections.map(({ section, answered, total }) => {
+        const active = section === current;
+        return (
+          <button
+            key={section}
+            type="button"
+            onClick={() => onOpen(section)}
+            disabled={disabled}
+            aria-current={active ? "step" : undefined}
+            className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-3 text-sm font-semibold whitespace-nowrap ${
+              active ? "bg-exam-accent text-exam-accent-fg" : "border border-exam-border hover:bg-exam-muted"
+            }`}
+          >
+            {nameOf({ section, format })}
+            <span className={`text-xs font-normal tabular-nums ${active ? "" : "text-exam-subtle"}`}>
+              {answered}/{total}
+              <span className="sr-only"> answered</span>
+            </span>
+          </button>
+        );
+      })}
+    </nav>
   );
 }
 
@@ -940,7 +1060,17 @@ function SaveState({ state }: { state: "idle" | "saving" | "saved" | "error" }) 
 /* ------------------------------------------------------------------ */
 
 /** Instructions to candidates for a section; shown before Start and again under Help. */
-function instructionsFor({ section, format, listening, writing }: ExamProps): string[] {
+function instructionsFor(props: ExamProps): string[] {
+  const own = sectionInstructions(props);
+  if (!props.wholeExam || props.totalSections === 1) return own;
+  return [
+    ...own,
+    "You can move between the sections with the buttons at the top and change your answers until you submit or the time runs out.",
+    ...(props.listening && !props.listening.classroomMode ? ["If you leave Listening while a recording is playing, the recording stops."] : []),
+  ];
+}
+
+function sectionInstructions({ section, format, listening, writing }: ExamProps): string[] {
   const review = "Use the flag next to a question (Review) to mark it and come back to it later.";
   if (format === "education" && section === "vocabulary") {
     return [
@@ -1367,32 +1497,22 @@ function BottomNav({
   );
 }
 
-function ConfirmFinish({
-  sectionName,
-  unanswered,
-  flagged,
-  unansweredNumbers,
-  isLast,
-  wholeExam,
-  remaining,
-  writingWords,
+/** A question over the exam page, with the safe choice first. */
+function ExamDialog({
+  title,
+  cancelLabel,
+  confirmLabel,
   onCancel,
   onConfirm,
-  onGoTo,
+  children,
 }: {
-  sectionName: string;
-  unanswered: number;
-  flagged: number;
-  unansweredNumbers: number[];
-  isLast: boolean;
-  wholeExam: boolean;
-  remaining: number;
-  writingWords: { n: number; words: number; min: number }[];
+  title: string;
+  cancelLabel: string;
+  confirmLabel: string;
   onCancel: () => void;
   onConfirm: () => void;
-  onGoTo: (n: number) => void;
+  children: React.ReactNode;
 }) {
-  const shown = useShownNumber();
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   // The clock re-renders this dialog twice a second; keep the latest handler without re-running the effect.
@@ -1433,9 +1553,6 @@ function ConfirmFinish({
     };
   }, []);
 
-  const timeLeft = formatClock(remaining);
-  const minutes = Math.ceil(remaining / 60000);
-
   return (
     <div
       role="dialog"
@@ -1446,44 +1563,9 @@ function ConfirmFinish({
     >
       <div ref={dialogRef} className="animate-pop-in w-full max-w-md rounded-2xl border border-exam-border bg-exam-panel p-6 shadow-2xl">
         <h2 id="finish-title" className="text-xl font-bold">
-          {isLast ? "Submit your test?" : `Finish the ${sectionName} section?`}
+          {title}
         </h2>
-        {remaining > 0 && (
-          <p className="mt-2 rounded-lg bg-exam-muted px-3 py-2 text-sm font-medium">
-            You still have <span className="font-mono font-bold">{timeLeft}</span> ({minutes} minute{minutes !== 1 ? "s" : ""}) remaining
-            {wholeExam && !isLast ? " for the other sections" : ""}.
-          </p>
-        )}
-        <ul className="mt-3 space-y-1 text-sm">
-          {unanswered > 0 && (
-            <li className="text-exam-warn">
-              • {unanswered} question{unanswered !== 1 ? "s" : ""} not answered
-              {unansweredNumbers.length <= 10 && (
-                <span className="ml-1">
-                  ({unansweredNumbers.map((n, i) => (
-                    <span key={n}>
-                      {i > 0 && ", "}
-                      <button
-                        type="button"
-                        onClick={() => { onCancel(); onGoTo(n); }}
-                        className="font-semibold text-exam-accent underline underline-offset-2"
-                      >
-                        Q{shown(n)}
-                      </button>
-                    </span>
-                  ))})
-                </span>
-              )}
-            </li>
-          )}
-          {flagged > 0 && <li>• {flagged} question{flagged !== 1 ? "s" : ""} marked for review</li>}
-          {writingWords.map((w) => (
-            <li key={w.n} className={w.words < w.min ? "text-exam-warn" : ""}>
-              • Part {w.n}: {w.words} word{w.words !== 1 ? "s" : ""} {w.words < w.min ? `(minimum ${w.min})` : ""}
-            </li>
-          ))}
-        </ul>
-        <p className="mt-3 text-sm text-exam-subtle">You will not be able to return to this section.</p>
+        {children}
         <div className="mt-6 flex justify-end gap-2">
           <button
             ref={cancelRef}
@@ -1491,17 +1573,111 @@ function ConfirmFinish({
             onClick={onCancel}
             className="rounded-lg border border-exam-border px-4 py-2 font-medium hover:bg-exam-muted focus:outline-2 focus:outline-exam-accent"
           >
-            Go back
+            {cancelLabel}
           </button>
           <button
             type="button"
             onClick={onConfirm}
             className="rounded-lg bg-exam-accent px-4 py-2 font-semibold text-exam-accent-fg hover:opacity-90 focus:outline-2 focus:outline-offset-2 focus:outline-exam-accent"
           >
-            {isLast ? "Submit test" : "Finish section"}
+            {confirmLabel}
           </button>
         </div>
       </div>
     </div>
+  );
+}
+
+function ConfirmFinish({
+  sectionName,
+  unanswered,
+  flagged,
+  unansweredNumbers,
+  isLast,
+  otherSections,
+  remaining,
+  writingWords,
+  onCancel,
+  onConfirm,
+  onGoTo,
+  onOpenSection,
+}: {
+  sectionName: string;
+  unanswered: number;
+  flagged: number;
+  unansweredNumbers: number[];
+  isLast: boolean;
+  /** Sections the student can still go back to, with something left to answer. */
+  otherSections: { section: SectionKey; name: string; answered: number; total: number }[];
+  remaining: number;
+  writingWords: { n: number; words: number; min: number }[];
+  onCancel: () => void;
+  onConfirm: () => void;
+  onGoTo: (n: number) => void;
+  onOpenSection: (to: SectionKey) => void;
+}) {
+  const shown = useShownNumber();
+  const timeLeft = formatClock(remaining);
+  const minutes = Math.ceil(remaining / 60000);
+
+  return (
+    <ExamDialog
+      title={isLast ? "Submit your test?" : `Finish the ${sectionName} section?`}
+      cancelLabel="Go back"
+      confirmLabel={isLast ? "Submit test" : "Finish section"}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    >
+      {remaining > 0 && (
+        <p className="mt-2 rounded-lg bg-exam-muted px-3 py-2 text-sm font-medium">
+          You still have <span className="font-mono font-bold">{timeLeft}</span> ({minutes} minute{minutes !== 1 ? "s" : ""}) remaining.
+        </p>
+      )}
+      <ul className="mt-3 space-y-1 text-sm">
+        {otherSections.map((s) => (
+          <li key={s.section} className="text-exam-warn">
+            •{" "}
+            <button
+              type="button"
+              onClick={() => onOpenSection(s.section)}
+              className="font-semibold text-exam-accent underline underline-offset-2"
+            >
+              {s.name}
+            </button>
+            : {s.total - s.answered} of {s.total} not answered
+          </li>
+        ))}
+        {unanswered > 0 && (
+          <li className="text-exam-warn">
+            • {unanswered} question{unanswered !== 1 ? "s" : ""} not answered{otherSections.length > 0 && " in this section"}
+            {unansweredNumbers.length <= 10 && (
+              <span className="ml-1">
+                ({unansweredNumbers.map((n, i) => (
+                  <span key={n}>
+                    {i > 0 && ", "}
+                    <button
+                      type="button"
+                      onClick={() => { onCancel(); onGoTo(n); }}
+                      className="font-semibold text-exam-accent underline underline-offset-2"
+                    >
+                      Q{shown(n)}
+                    </button>
+                  </span>
+                ))})
+              </span>
+            )}
+          </li>
+        )}
+        {flagged > 0 && <li>• {flagged} question{flagged !== 1 ? "s" : ""} marked for review</li>}
+        {writingWords.map((w) => (
+          <li key={w.n} className={w.words < w.min ? "text-exam-warn" : ""}>
+            • Part {w.n}: {w.words} word{w.words !== 1 ? "s" : ""} {w.words < w.min ? `(minimum ${w.min})` : ""}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-sm text-exam-subtle">
+        {isLast ? "You will not be able to change your answers after this." : "You will not be able to return to this section."}
+      </p>
+    </ExamDialog>
   );
 }

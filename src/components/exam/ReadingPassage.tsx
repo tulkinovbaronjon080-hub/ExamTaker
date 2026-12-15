@@ -28,8 +28,27 @@ const PassageText = memo(function PassageText({ passage }: { passage: Passage })
 
 type Toolbar = { x: number; y: number; below: boolean } & ({ kind: "add" } | { kind: "remove"; mark: HTMLElement });
 
-export function ReadingPassage({ passage }: { passage: Passage }) {
+export function ReadingPassage({ passage, storageKey }: { passage: Passage; storageKey: string }) {
   const rootRef = useRef<HTMLDivElement>(null);
+
+  // Highlights are kept in this browser, so they are still there after a reload or a visit to another section.
+  useEffect(() => {
+    const article = rootRef.current?.querySelector("article");
+    if (!article) return;
+    try {
+      const kept = JSON.parse(localStorage.getItem(storageKey) ?? "[]") as [number, number][];
+      for (const [start, end] of kept) {
+        const range = rangeAt(article, start, end);
+        if (range) highlightRange(range, article);
+      }
+    } catch {}
+  }, [storageKey]);
+
+  function keepHighlights() {
+    const article = rootRef.current?.querySelector("article");
+    if (article) localStorage.setItem(storageKey, JSON.stringify(highlightOffsets(article)));
+  }
+
   const [toolbar, setToolbar] = useState<Toolbar | null>(null);
   // On touch screens the phone's own copy/select menu sits above a selection, so the toolbar goes below it.
   const lastPointer = useRef<string>("mouse");
@@ -109,6 +128,7 @@ export function ReadingPassage({ passage }: { passage: Passage }) {
     const sel = window.getSelection();
     if (sel && sel.rangeCount > 0 && rootRef.current) highlightRange(sel.getRangeAt(0), rootRef.current);
     sel?.removeAllRanges();
+    keepHighlights();
     setToolbar(null);
   }
 
@@ -118,6 +138,7 @@ export function ReadingPassage({ passage }: { passage: Passage }) {
     while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
     parent.removeChild(mark);
     parent.normalize();
+    keepHighlights();
     setToolbar(null);
   }
 
@@ -172,6 +193,40 @@ export function ReadingPassage({ passage }: { passage: Passage }) {
       )}
     </div>
   );
+}
+
+/** Where each highlight starts and ends, counted in characters of the article's text. */
+function highlightOffsets(article: HTMLElement): [number, number][] {
+  const offsets: [number, number][] = [];
+  const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
+  let at = 0;
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    if (node.parentElement?.closest("mark.exam-hl")) offsets.push([at, at + node.length]);
+    at += node.length;
+  }
+  return offsets;
+}
+
+/** The same place again as a range (null when the text has become shorter). */
+function rangeAt(article: HTMLElement, start: number, end: number): Range | null {
+  const range = document.createRange();
+  const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
+  let at = 0;
+  let begun = false;
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    if (!begun && start < at + node.length) {
+      range.setStart(node, start - at);
+      begun = true;
+    }
+    if (begun && end <= at + node.length) {
+      range.setEnd(node, end - at);
+      return range;
+    }
+    at += node.length;
+  }
+  return null;
 }
 
 /** Wrap every text node touched by the range in <mark class="exam-hl">. */

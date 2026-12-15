@@ -18,6 +18,7 @@ import {
   isLate,
   loadAttemptWithTest,
   mergeAnswers,
+  openSection,
   syncExpiredSections,
 } from "@/lib/attempts";
 import { requireUser } from "@/lib/auth";
@@ -151,6 +152,15 @@ export async function reportCamera(attemptId: number, kind: CameraKind) {
     // Added up in the database, so two warnings at the same moment both count.
     .set({ cameraWarnings: sql`json_set(${now}, ${path}, coalesce(json_extract(${now}, ${path}), 0) + 1)` })
     .where(eq(attempts.id, attemptId));
+}
+
+/** Go to another section of an exam with one time for everything; the answers of the section being left are saved first. */
+export async function goToSection(attemptId: number, section: SectionKey, to: SectionKey, answers: Record<string, string>) {
+  if (!isSection(section) || !isSection(to)) return;
+  const { attempt, test } = await ownAttempt(attemptId);
+  const { attempt: saved } = await mergeAnswers(attempt, test.content, section, answers);
+  await openSection(saved, test.content, to);
+  refresh();
 }
 
 /** Finish the current section (button or timer) and move on. */

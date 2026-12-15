@@ -123,9 +123,9 @@ export function SpeakingQuestion({
     return saved.current ?? Promise.resolve();
   }
 
-  /** Used by the shell when the section ends: keep what was said, drop an unfinished preparation. */
+  /** Used by the shell when the section ends: keep what was said (also while it uploads), drop an unfinished preparation. */
   function stopForFinish(): Promise<void> {
-    if (recorder.current) return stopRecording();
+    if (saved.current) return stopRecording();
     releaseMic();
     done();
     return Promise.resolve();
@@ -133,6 +133,7 @@ export function SpeakingQuestion({
 
   async function begin() {
     setError(null);
+    saved.current = null;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       setError(
         "The microphone cannot be used on this page. Ask your teacher: the site must be opened over HTTPS (or on localhost).",

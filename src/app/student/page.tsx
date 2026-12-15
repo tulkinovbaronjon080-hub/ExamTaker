@@ -142,7 +142,9 @@ export default async function StudentDashboard() {
                     </li>
                   ))}
                 </ul>
-                {!resumeId && <p className="mt-3 text-xs leading-relaxed text-slate-600">{t.backToBack}</p>}
+                {!resumeId && present.length > 1 && (
+                  <p className="mt-3 text-xs leading-relaxed text-slate-600">{test.content.totalMinutes ? t.freeOrder : t.backToBack}</p>
+                )}
                 {(test.closesAt || (rule.state === "open" && rule.max != null && rule.max > 1)) && (
                   <p className="mt-3 text-xs text-slate-500">
                     {test.closesAt && fmt(t.closesAt, { time: formatDate(test.closesAt) })}

@@ -126,7 +126,9 @@ deletes it). Speaking recordings are 64 kbps, about 2.4 MB for 5 minutes. After 
 Each type has its own Word template in the editor.
 
 **Exam time**: one time for the whole exam (new tests) or a separate one for each section. One clock starts with the
-first section, runs on through the others, and submits the exam when it runs out; sections are still taken in order.
+first section, runs on through the others, and submits the exam when it runs out;
+students can move between the sections, back and forward, until they submit. Leaving Listening while its recording
+plays ends the recording (after a warning), so it cannot be paused that way. With separate times, sections are taken in order.
 
 ## AI marking of writing (course tests)
 
