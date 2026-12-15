@@ -210,6 +210,11 @@ const ONLY: Partial<Record<ExamFormat, { sections: string[]; message: string }>>
 export const testContentSchema = z
   .object({
     format: z.enum(EXAM_FORMATS).default("ielts"),
+    /**
+     * One clock for the whole exam: it starts with the first section and runs on through the others. Without it each
+     * section has its own time (durationMinutes).
+     */
+    totalMinutes: z.number().int().min(1).max(600).optional(),
     // Every section is optional: leave out the ones that are not taken on the computer.
     listening: listeningSection.optional(),
     reading: readingSection.optional(),
@@ -333,6 +338,13 @@ export function groupsOf(content: TestContent, section: QuestionSectionKey): Que
       return s ? s.parts.flatMap((p) => p.groups) : null;
     }
   }
+}
+
+const TIMED = ["listening", "reading", "grammar", "vocabulary", "mcq", "writing", "speaking"] as const;
+
+/** How long the whole exam lasts: its one clock, or the sections' own times together. */
+export function examMinutes(content: TestContent): number {
+  return content.totalMinutes ?? TIMED.reduce((sum, s) => sum + (content[s]?.durationMinutes ?? 0), 0);
 }
 
 /** Question numbers of the speaking section (empty if the test has none). */

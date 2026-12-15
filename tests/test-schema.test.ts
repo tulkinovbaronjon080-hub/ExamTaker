@@ -7,6 +7,7 @@ import {
   speakingNumbers,
   stripAnswers,
   testContentSchema,
+  examMinutes,
 } from "@/lib/test-schema";
 
 const issues = (input: unknown) => {
@@ -15,6 +16,14 @@ const issues = (input: unknown) => {
 };
 
 describe("testContentSchema", () => {
+  it("lasts as long as its one clock, or its sections together", () => {
+    const writing = { durationMinutes: 25, tasks: [{ prompt: "Write." }] };
+    const test = (over: object) => testContentSchema.parse({ format: "general", writing, ...over });
+    expect(examMinutes(test({}))).toBe(25);
+    expect(examMinutes(test({ totalMinutes: 90 }))).toBe(90);
+    expect(testContentSchema.safeParse({ writing, totalMinutes: 0 }).success).toBe(false);
+  });
+
   it("accepts the sample tests", () => {
     expect(issues(SAMPLE_TEST)).toEqual([]);
     expect(issues(SAMPLE_GENERAL)).toEqual([]);

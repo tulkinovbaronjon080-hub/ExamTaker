@@ -149,6 +149,9 @@ export function ExamShell(props: ExamProps) {
   // Phones show one pane at a time (Reading: passage or questions; Writing: task or answer).
   const [mobilePane, setMobilePane] = useState<"left" | "right">("left");
   const [timeUp, setTimeUp] = useState(false);
+  // With one clock for the whole exam the next section opens at once, except where the student has to put on a
+  // headset or test the microphone first (the clock runs on meanwhile).
+  const [ready, setReady] = useState(!(props.wholeExam && props.sectionNumber > 1 && (section === "listening" || section === "speaking")));
   const [pending, startTransition] = useTransition();
 
   const remaining = useRemaining(deadline, props.serverNow);
@@ -463,8 +466,8 @@ export function ExamShell(props: ExamProps) {
         </div>
       )}
 
-      {deadline == null ? (
-        <IntroScreen {...props} />
+      {deadline == null || !ready ? (
+        <IntroScreen {...props} onReady={() => setReady(true)} />
       ) : (
         <>
           {props.listening?.classroomMode && (
@@ -657,6 +660,7 @@ export function ExamShell(props: ExamProps) {
           unansweredNumbers={section === "writing" ? [] : allNumbers.filter((n) => !isAnswered(n))}
           flagged={flagList.length}
           isLast={props.sectionNumber === props.totalSections}
+          wholeExam={props.wholeExam}
           remaining={remaining ?? 0}
           writingWords={
             section === "writing"
@@ -715,6 +719,7 @@ function Header(
     onSettings,
     onFinish,
     finishing,
+    wholeExam,
   } = props;
   const [menu, setMenu] = useState<"settings" | "help" | null>(null);
   const settingsBtn = useRef<HTMLButtonElement>(null);
@@ -737,10 +742,10 @@ function Header(
     for (const mark of [10, 5, 1]) {
       if (remaining <= mark * 60_000 && remaining > (mark - 1) * 60_000 && !announced.current.has(mark)) {
         announced.current.add(mark);
-        setAnnouncement(`${plural(mark, "minute", "minutes")} left in this section.`);
+        setAnnouncement(`${plural(mark, "minute", "minutes")} left in ${wholeExam ? "the test" : "this section"}.`);
       }
     }
-  }, [remaining, started]);
+  }, [remaining, started, wholeExam]);
 
   const sectionShort = `${nameOf(props).slice(0, 1)} ${sectionNumber}/${totalSections}`;
   const iconBtn =
@@ -1002,7 +1007,7 @@ function instructionsFor({ section, format, listening, writing }: ExamProps): st
   return all[section];
 }
 
-function IntroScreen(props: ExamProps) {
+function IntroScreen({ onReady, ...props }: ExamProps & { onReady: () => void }) {
   const { attemptId, section, durationMinutes, format, help, listening, questions, reading, writing, speaking } = props;
   const [pending, startTransition] = useTransition();
   const qParts = listening?.parts ?? questions?.parts;
@@ -1036,6 +1041,7 @@ function IntroScreen(props: ExamProps) {
           <div className="mt-4 flex gap-6 text-sm">
             <span>
               <strong className="text-lg">{durationMinutes}</strong> {durationMinutes === 1 ? "minute" : "minutes"}
+              {props.wholeExam && props.totalSections > 1 && " for the whole test"}
             </span>
             <span>
               <strong className="text-lg">{questionCount}</strong>{" "}
@@ -1057,13 +1063,20 @@ function IntroScreen(props: ExamProps) {
           )}
           {section === "speaking" && <MicCheck />}
           <p className="mt-6 rounded-lg bg-exam-muted px-4 py-3 text-sm">
-            The timer starts when you press <strong>Start</strong>. When time runs out, your answers are submitted
-            automatically. Stay on this page until you finish: leaving it (another tab or program) is recorded.
+            {props.deadline != null ? (
+              <>The timer is running.</>
+            ) : (
+              <>
+                The timer starts when you press <strong>Start</strong>
+                {props.wholeExam && props.totalSections > 1 && " and runs through all the sections without stopping"}.
+              </>
+            )}{" "}
+            When time runs out, your answers are submitted automatically. Stay on this page until you finish: leaving it (another tab or program) is recorded.
           </p>
           <button
             type="button"
             disabled={pending}
-            onClick={() => startTransition(() => beginSection(attemptId, section))}
+            onClick={() => (props.deadline != null ? onReady() : startTransition(() => beginSection(attemptId, section)))}
             className="mt-6 w-full rounded-xl bg-exam-accent py-3.5 text-lg font-semibold text-exam-accent-fg transition hover:opacity-90 disabled:opacity-60"
           >
             {pending ? "Starting…" : `Start ${nameOf(props)}`}
@@ -1360,6 +1373,7 @@ function ConfirmFinish({
   flagged,
   unansweredNumbers,
   isLast,
+  wholeExam,
   remaining,
   writingWords,
   onCancel,
@@ -1371,6 +1385,7 @@ function ConfirmFinish({
   flagged: number;
   unansweredNumbers: number[];
   isLast: boolean;
+  wholeExam: boolean;
   remaining: number;
   writingWords: { n: number; words: number; min: number }[];
   onCancel: () => void;
@@ -1435,7 +1450,8 @@ function ConfirmFinish({
         </h2>
         {remaining > 0 && (
           <p className="mt-2 rounded-lg bg-exam-muted px-3 py-2 text-sm font-medium">
-            You still have <span className="font-mono font-bold">{timeLeft}</span> ({minutes} minute{minutes !== 1 ? "s" : ""}) remaining.
+            You still have <span className="font-mono font-bold">{timeLeft}</span> ({minutes} minute{minutes !== 1 ? "s" : ""}) remaining
+            {wholeExam && !isLast ? " for the other sections" : ""}.
           </p>
         )}
         <ul className="mt-3 space-y-1 text-sm">

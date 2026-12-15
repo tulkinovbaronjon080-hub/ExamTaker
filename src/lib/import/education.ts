@@ -98,7 +98,7 @@ export function parseEducationTest(text: string): ImportResult {
   const shared: string[] = [];
   const key: Record<"vocabulary" | "mcq", Map<number, string>> = { vocabulary: new Map(), mcq: new Map() };
   const preamble: string[] = [];
-  /** "20 ball · 10 daqiqa" on the cover, one per part in order. */
+  /** "20 ball · 10 daqiqa" on the cover, one per part in order, then the whole exam. */
   const cover: number[] = [];
 
   let part: Part | null = null;
@@ -229,7 +229,7 @@ export function parseEducationTest(text: string): ImportResult {
   /* ---------- build the test ---------- */
   const minutes = { vocabulary: cover[0], mcq: cover[1], writing: cover[2] };
   const base = (p: Part) => ({ durationMinutes: head[p]?.minutes ?? minutes[p] ?? DEFAULTS[p].durationMinutes });
-  const content: Record<string, unknown> = { format: "education" };
+  const content: Record<string, unknown> = { format: "education", ...(cover[3] ? { totalMinutes: cover[3] } : {}) };
   let missing = 0;
 
   if (words.length) {

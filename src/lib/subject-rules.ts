@@ -1,5 +1,5 @@
 import type { Role } from "@/db/schema";
-import type { ExamFormat } from "./test-schema";
+import { EXAM_FORMATS, type ExamFormat } from "./test-schema";
 
 /** A test's subject when the teacher has not typed one. */
 const DEFAULT_SUBJECT: Record<ExamFormat, string> = { ielts: "IELTS", general: "General English", academic: "Academic English", education: "Education Society" };
@@ -7,6 +7,16 @@ const DEFAULT_SUBJECT: Record<ExamFormat, string> = { ielts: "IELTS", general: "
 export const DEFAULT_SUBJECTS = Object.values(DEFAULT_SUBJECT);
 
 export const defaultSubject = (format: ExamFormat | undefined) => DEFAULT_SUBJECT[format ?? "ielts"];
+
+/**
+ * The exam types offered to someone limited to these subjects (null = not limited): the ones the subjects are named
+ * after. A subject of another name ("History") may be tested with any type, so then all are offered.
+ */
+export function formatsFor(own: string[] | null): ExamFormat[] {
+  const all = [...EXAM_FORMATS];
+  if (!own?.length || own.some((s) => !DEFAULT_SUBJECTS.includes(s))) return all;
+  return all.filter((f) => own.includes(DEFAULT_SUBJECT[f]));
+}
 
 /** Typed text as a subject: spaces tidied, and the spelling already in use when only the capitals differ. */
 export function normalizeSubject(text: string, known: string[]): string {

@@ -5,6 +5,7 @@ import { ExamShell } from "@/components/exam/ExamShell";
 import { PhotoGate } from "@/components/exam/PhotoGate";
 import type { ExamProps } from "@/components/exam/types";
 import { availableSections, isLate, loadAttemptWithTest, SECTION_PREFIX, sectionDeadline, serverNow, syncExpiredSections } from "@/lib/attempts";
+import { fmt } from "@/i18n";
 import { getLocale, getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { photoMissing } from "@/lib/exam-photo";
@@ -63,7 +64,8 @@ export default async function ExamPage({ params }: PageProps<"/exam/[attemptId]"
     section,
     sectionNumber: order.indexOf(section) + 1,
     totalSections: order.length,
-    durationMinutes: content[section]!.durationMinutes,
+    durationMinutes: content.totalMinutes ?? content[section]!.durationMinutes,
+    wholeExam: content.totalMinutes != null,
     deadline: sectionDeadline(attempt, content),
     serverNow: serverNow(),
     answers,
@@ -76,7 +78,8 @@ export default async function ExamPage({ params }: PageProps<"/exam/[attemptId]"
     const h = (await getMessages()).examHelp;
     const classroom = section === "listening" && (content.listening?.classroomMode || !hasListeningAudio(content));
     const education: Partial<Record<typeof section, string>> = content.format === "education" ? h.education : {};
-    props.help = { title: h.title, text: classroom ? h.listeningClassroom : (education[section] ?? h[section]), timer: h.timer };
+    const timer = content.totalMinutes ? `${fmt(h.wholeExam, { n: content.totalMinutes })} ${h.timer}` : h.timer;
+    props.help = { title: h.title, text: classroom ? h.listeningClassroom : (education[section] ?? h[section]), timer };
   }
 
   if ((section === "grammar" || section === "vocabulary" || section === "mcq") && content[section]) {

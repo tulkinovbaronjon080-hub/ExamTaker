@@ -7,7 +7,7 @@ import { tests } from "@/db/schema";
 import { getMessages } from "@/i18n/server";
 import { aiConfigured } from "@/lib/ai-grading";
 import { requireUser } from "@/lib/auth";
-import { ownSubjects } from "@/lib/subject-rules";
+import { formatsFor, ownSubjects } from "@/lib/subject-rules";
 import { allSubjects, subjectScope } from "@/lib/subjects";
 import { usesBlob } from "@/lib/storage";
 import { studentGroups } from "@/lib/groups";
@@ -36,7 +36,7 @@ export default async function EditTestPage({ params }: PageProps<"/admin/tests/[
       <TestEditor
         texts={{ editor: m.editor, common: m.common, answerKey: m.answerKey, builder: m.builder }}
         directUpload={usesBlob()} aiReady={aiConfigured()}
-        groupOptions={groupOptions} subjectOptions={ownSubjects(me) ?? known}
+        groupOptions={groupOptions} subjectOptions={ownSubjects(me) ?? known} formats={formatsFor(ownSubjects(me))}
         test={{
           rules: {
             maxAttempts: test.maxAttempts == null ? "" : String(test.maxAttempts),

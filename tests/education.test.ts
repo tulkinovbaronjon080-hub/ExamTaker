@@ -90,6 +90,7 @@ describe("Education Society importer", () => {
     expect(t.vocabulary!.parts[0].groups[0].questions.map((q) => [q.n, q.prompt])).toEqual([[1, "school"], [2, "lesson"], [3, "book"]]);
     expect(t.mcq!.parts[0].groups[0].questions.map((q) => q.options)).toEqual([["Kutaman", "Suhbatlashaman"], ["Birinchi", "Ikkinchi"]]);
     expect([t.vocabulary!.durationMinutes, t.mcq!.durationMinutes, t.writing!.durationMinutes]).toEqual([12, 18, 55]);
+    expect(t.totalMinutes).toBe(85);
     expect(t.writing!.tasks.map((x) => x.prompt)).toEqual([
       "Javobni 3 qadamda yozing.\nAnswer in 3 steps.\n\nOila haqida yozing. Test va so‘zlar haqida ham.",
       "Javobni 3 qadamda yozing.\nAnswer in 3 steps.\n\nKitob haqida yozing.",

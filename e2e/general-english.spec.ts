@@ -51,6 +51,8 @@ test("General English: import → take → mark → result → export", async ({
   await expect(visible(page, "[role=status]")).not.toContainText("Reading the file…");
   await expect(visible(page, "#title")).toHaveValue("Assignment 1 — General English");
   await expect(visible(page, "summary").filter({ hasText: "Answer key" })).toContainText("17 / 17");
+  // A time for each section, so every section has its own start screen.
+  await visible(page, "label").filter({ hasText: "A separate time for each section" }).click();
   await visible(page, 'input[name="published"]').check();
   await visible(page, "button").filter({ hasText: "Create test" }).click();
   await page.waitForURL(/\/admin\/tests\/\d+$/);

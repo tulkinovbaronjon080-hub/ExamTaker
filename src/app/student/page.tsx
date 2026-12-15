@@ -12,7 +12,7 @@ import { fmt } from "@/i18n";
 import { dateFormatter, getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { formatPoints, generalTotal, usesPoints } from "@/lib/scoring";
-import { countQuestions } from "@/lib/test-schema";
+import { countQuestions, examMinutes } from "@/lib/test-schema";
 
 export const metadata: Metadata = { title: "My tests" };
 
@@ -116,7 +116,7 @@ export default async function StudentDashboard() {
             const counts = countQuestions(test.content);
             const resumeId = inProgress.get(test.id);
             const present = SECTIONS.filter((s) => test.content[s]);
-            const minutes = present.reduce((sum, s) => sum + test.content[s]!.durationMinutes, 0);
+            const minutes = examMinutes(test.content);
             const time =
               minutes >= 60
                 ? fmt(t.hoursMinutes, { h: Math.floor(minutes / 60), m: minutes % 60 })
@@ -135,7 +135,8 @@ export default async function StudentDashboard() {
                   {present.map((s) => (
                     <li key={s}>
                       <SectionChip section={s}>
-                        {sectionNames(m.common, test.content.format)[s]} · {fmt(t.minutesShort, { n: test.content[s]!.durationMinutes })}
+                        {sectionNames(m.common, test.content.format)[s]}
+                        {!test.content.totalMinutes && ` · ${fmt(t.minutesShort, { n: test.content[s]!.durationMinutes })}`}
                         {s !== "writing" && ` · ${fmt(t.questionsShort, { n: counts[s] })}`}
                       </SectionChip>
                     </li>

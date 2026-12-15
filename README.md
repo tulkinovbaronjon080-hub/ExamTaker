@@ -125,6 +125,9 @@ deletes it). Speaking recordings are 64 kbps, about 2.4 MB for 5 minutes. After 
 
 Each type has its own Word template in the editor.
 
+**Exam time**: one time for the whole exam (new tests) or a separate one for each section. One clock starts with the
+first section, runs on through the others, and submits the exam when it runs out; sections are still taken in order.
+
 ## AI marking of writing (course tests)
 
 In the test editor, tick **AI marks the writing** for any test that is not IELTS. When a
@@ -157,7 +160,8 @@ has no such limit.
 
 Every test has a **Subject** (General English, Academic English, or any name typed in the editor). Tests, Submissions,
 Live and the test menus can be narrowed to one subject once there are two. On the Users page an admin chooses a
-teacher's subjects: that teacher then sees, marks, exports and emails only those. A teacher with none chosen works with
+teacher's subjects: that teacher then sees, marks, exports and emails only those,
+and a new test offers only their exam types. A teacher with none chosen works with
 every subject, and admins always do. Students and groups are shared by all.
 
 ## Deleted tests

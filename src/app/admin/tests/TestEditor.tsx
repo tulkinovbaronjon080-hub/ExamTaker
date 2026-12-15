@@ -10,7 +10,7 @@ import { SAMPLE_ACADEMIC, SAMPLE_EDUCATION, SAMPLE_GENERAL, SAMPLE_SPEAKING, SAM
 import { upload as uploadToBlob } from "@vercel/blob/client";
 import { extensionOf, IMPORT_TYPES, MAX_IMPORT_BYTES, MEDIA_TYPES, mediaFileName } from "@/lib/media";
 import { DEFAULT_RUBRIC, DEFAULT_SECTION_POINTS } from "@/lib/scoring";
-import { countQuestions, EXAM_FORMATS, type ExamFormat, testContentSchema } from "@/lib/test-schema";
+import { countQuestions, EXAM_FORMATS, examMinutes, type ExamFormat, type TestContent, testContentSchema } from "@/lib/test-schema";
 import type { Messages } from "@/i18n";
 import { fmt } from "@/i18n/fmt";
 import { AnswerKey } from "./AnswerKey";
@@ -54,12 +54,14 @@ function randomCode(): string {
   return Array.from(bytes, (b) => chars[b % chars.length]).join("");
 }
 
-const SAMPLE_JSON = JSON.stringify(SAMPLE_TEST, null, 2);
+/** A new test has one time for the whole exam; the teacher can give each section its own instead. */
+const newTest = ({ format, ...sections }: TestContent) =>
+  JSON.stringify({ format, totalMinutes: examMinutes({ format, ...sections }), ...sections }, null, 2);
 const SAMPLES: Record<ExamFormat, string> = {
-  ielts: SAMPLE_JSON,
-  general: JSON.stringify(SAMPLE_GENERAL, null, 2),
-  academic: JSON.stringify(SAMPLE_ACADEMIC, null, 2),
-  education: JSON.stringify(SAMPLE_EDUCATION, null, 2),
+  ielts: newTest(SAMPLE_TEST),
+  general: newTest(SAMPLE_GENERAL),
+  academic: newTest(SAMPLE_ACADEMIC),
+  education: newTest(SAMPLE_EDUCATION),
 };
 
 type SectionName = "listening" | "reading" | "grammar" | "vocabulary" | "mcq" | "writing" | "speaking";
@@ -125,6 +127,7 @@ export function TestEditor({
   aiReady = false,
   groupOptions = [],
   subjectOptions = [],
+  formats = [...EXAM_FORMATS],
 }: {
   test?: Initial;
   texts: EditorTexts;
@@ -132,6 +135,8 @@ export function TestEditor({
   groupOptions?: string[];
   /** Subjects in use (a teacher's own ones, when they have some). */
   subjectOptions?: string[];
+  /** Exam types to choose from (a limited teacher gets those of their subjects); a new test starts with the first. */
+  formats?: ExamFormat[];
   /** Running on Vercel: media go straight to Blob storage and imports are limited to 4.5 MB. */
   directUpload?: boolean;
   /** The server has a key for AI marking. */
@@ -145,7 +150,7 @@ export function TestEditor({
   const [description, setDescription] = useState(test?.description ?? "");
   const [published, setPublished] = useState(test?.published ?? false);
   const [showAnswers, setShowAnswers] = useState(test?.showAnswers ?? true);
-  const [content, setContent] = useState(test?.content ?? SAMPLE_JSON);
+  const [content, setContent] = useState(test?.content ?? SAMPLES[formats[0]]);
   // The content as edited (even if it does not validate yet), to see its type and which sections it has.
   const raw = useMemo(() => {
     try {
@@ -297,6 +302,22 @@ export function TestEditor({
     setContent(JSON.stringify(ordered, null, 2));
   }
 
+  const wholeExam = raw?.totalMinutes !== undefined;
+  /** The sections' own times together. */
+  const sectionMinutes = (json: Record<string, unknown>) =>
+    SECTION_ORDER.reduce((s, k) => {
+      const m = (json[k] as { durationMinutes?: unknown } | undefined)?.durationMinutes;
+      return s + (typeof m === "number" ? m : 0);
+    }, 0);
+
+  /** One time for the whole exam (in minutes), or null: each section has its own. */
+  function setTotalMinutes(n: number | null) {
+    if (!raw) return;
+    const { format: f, totalMinutes: _old, ...rest } = raw;
+    void _old;
+    setContent(JSON.stringify({ format: f ?? format, ...(n == null ? {} : { totalMinutes: Number.isFinite(n) ? Math.round(n) : 0 }), ...rest }, null, 2));
+  }
+
   /** Change one number of a section (time in minutes, or points). */
   function setSectionValue(key: string, field: "durationMinutes" | "points", n: number) {
     if (!raw || typeof raw[key] !== "object") return;
@@ -380,7 +401,10 @@ export function TestEditor({
         error?: string;
       };
       if (!res.ok || !data.content) throw new Error(data.error ?? t.importFailed);
-      setContent(JSON.stringify(data.content, null, 2));
+      // The document says how long each part is; the test keeps its kind of clock (the paper's own total comes first).
+      const read = data.content as Record<string, unknown>;
+      const { format: f, totalMinutes, ...sections } = read;
+      setContent(JSON.stringify({ format: f, ...(wholeExam ? { totalMinutes: totalMinutes ?? sectionMinutes(sections) } : {}), ...sections }, null, 2));
       removed.current = {};
       // Name the test after the document's first line, or else the file name.
       if (!title.trim()) setTitle(data.title ?? file.name.replace(/\.[^.]+$/, "").replace(/[_]+/g, " "));
@@ -435,7 +459,7 @@ export function TestEditor({
                   ["academic", common.academic, t.academicHelp],
                   ["education", common.education, t.educationHelp],
                 ] as [ExamFormat, string, string][]
-              ).map(([value, label, help]) => (
+              ).filter(([value]) => formats.includes(value) || value === format).map(([value, label, help]) => (
                 <label
                   key={value}
                   className={cx(
@@ -567,7 +591,37 @@ export function TestEditor({
               <legend className="mb-2 text-sm font-semibold text-slate-900">
                 {t.time} <span className="font-normal text-slate-500">{t.minutes}</span>
               </legend>
-              <div className="flex flex-wrap items-end gap-3">
+              <div className="mb-3 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-700">
+                {([true, false] as const).map((whole) => (
+                  <label key={String(whole)} className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="clock"
+                      checked={wholeExam === whole}
+                      onChange={() => setTotalMinutes(whole ? sectionMinutes(raw) : null)}
+                      className="size-4 accent-indigo-600"
+                    />
+                    {whole ? t.timeWhole : t.timeSections}
+                  </label>
+                ))}
+              </div>
+              {wholeExam && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="w-24">
+                    <input
+                      type="number"
+                      min={1}
+                      max={600}
+                      value={typeof raw.totalMinutes === "number" && raw.totalMinutes > 0 ? raw.totalMinutes : ""}
+                      onChange={(e) => setTotalMinutes(e.target.valueAsNumber)}
+                      aria-label={t.timeWhole}
+                      className={ui.input}
+                    />
+                  </span>
+                  <p className="text-sm text-slate-600">{t.timeWholeHelp}</p>
+                </div>
+              )}
+              {!wholeExam && <div className="flex flex-wrap items-end gap-3">
                 {SECTION_ORDER.filter((k) => raw[k] && typeof raw[k] === "object").map((k) => {
                   const minutes = (raw[k] as { durationMinutes?: unknown }).durationMinutes;
                   return (
@@ -588,14 +642,10 @@ export function TestEditor({
                 <p className="pb-2.5 text-sm text-slate-500">
                   {t.total}{" "}
                   <strong className="text-slate-900">
-                    {SECTION_ORDER.reduce((s, k) => {
-                      const m = (raw[k] as { durationMinutes?: unknown } | undefined)?.durationMinutes;
-                      return s + (typeof m === "number" ? m : 0);
-                    }, 0)}{" "}
-                    {t.min}
+                    {sectionMinutes(raw)} {t.min}
                   </strong>
                 </p>
-              </div>
+              </div>}
             </fieldset>
           )}
 

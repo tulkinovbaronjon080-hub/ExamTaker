@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultSubject, mayUseSubject, normalizeSubject, ownSubjects } from "@/lib/subject-rules";
+import { defaultSubject, formatsFor, mayUseSubject, normalizeSubject, ownSubjects } from "@/lib/subject-rules";
 
 const teacher = (subjects: string[] | null) => ({ role: "teacher" as const, subjects });
 
@@ -25,6 +25,13 @@ describe("subjects", () => {
     expect(normalizeSubject("  academic   english ", ["Academic English"])).toBe("Academic English");
     expect(normalizeSubject("Physics", ["Academic English"])).toBe("Physics");
     expect(normalizeSubject("   ", ["Academic English"])).toBe("");
+  });
+
+  it("offers a limited teacher only the exam types of their subjects", () => {
+    expect(formatsFor(["Education Society"])).toEqual(["education"]);
+    expect(formatsFor(["Academic English", "General English"])).toEqual(["general", "academic"]);
+    expect(formatsFor(["History"])).toHaveLength(4);
+    expect(formatsFor(null)).toHaveLength(4);
   });
 
   it("names a subject by the exam type when none is typed", () => {

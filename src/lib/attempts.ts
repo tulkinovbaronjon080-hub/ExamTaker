@@ -14,7 +14,7 @@ import {
   readingBand,
 } from "./scoring";
 import { tooLateToContinue } from "./exam-rules";
-import type { TestContent } from "./test-schema";
+import { examMinutes, type TestContent } from "./test-schema";
 
 /** Answers saved this long after the deadline are still accepted (slow networks). */
 export const SAVE_GRACE_MS = 30_000;
@@ -48,15 +48,16 @@ export function sectionDurationMs(content: TestContent, section: SectionKey): nu
   return (content[section]?.durationMinutes ?? 0) * 60_000;
 }
 
+/** When the running clock ends: the section's, or with one time for the whole exam, the exam's (see advanceSection). */
 export function sectionDeadline(attempt: Attempt, content: TestContent): number | null {
   if (!attempt.currentSection || !attempt.sectionStartedAt) return null;
-  return attempt.sectionStartedAt.getTime() + sectionDurationMs(content, attempt.currentSection);
+  const length = content.totalMinutes ? content.totalMinutes * 60_000 : sectionDurationMs(content, attempt.currentSection);
+  return attempt.sectionStartedAt.getTime() + length;
 }
 
 /** The test has closed and this student's time for the whole of it is over (staff may try a test out at any time). */
 export function isLate(attempt: Attempt, test: Pick<Test, "published" | "closesAt" | "content">, role: Role): boolean {
-  const total = availableSections(test.content).reduce((ms, s) => ms + sectionDurationMs(test.content, s), 0);
-  return role === "student" && tooLateToContinue(test, attempt.startedAt, total);
+  return role === "student" && tooLateToContinue(test, attempt.startedAt, examMinutes(test.content) * 60_000);
 }
 
 export async function loadAttemptWithTest(attemptId: number): Promise<{ attempt: Attempt; test: Test } | null> {
@@ -122,14 +123,22 @@ export async function otherAttempts(of: (Pick<Attempt, "id" | "userId"> & { subj
   return rows.filter((r) => of.some((a) => a.userId === r.userId && a.subject === r.subject));
 }
 
-/** Move to the next section, or submit the attempt if this was the last one. */
+/** The browser may report that the time is up a moment before the server's clock says so. */
+const EARLY_MS = 2_000;
+
+/**
+ * Move to the next section, or submit the attempt if this was the last one. With one time for the whole exam the next
+ * section takes over the clock that is running, and once it has run out the attempt is submitted at any section.
+ */
 export async function advanceSection(attempt: Attempt, content: TestContent): Promise<Attempt> {
   const order = availableSections(content);
   const idx = attempt.currentSection ? order.indexOf(attempt.currentSection) : -1;
-  const next = order[idx + 1] ?? null;
+  const deadline = content.totalMinutes ? sectionDeadline(attempt, content) : null;
+  const over = deadline != null && Date.now() >= deadline - EARLY_MS;
+  const next = over ? null : (order[idx + 1] ?? null);
 
   const patch: Partial<Attempt> = next
-    ? { currentSection: next, sectionStartedAt: null }
+    ? { currentSection: next, sectionStartedAt: content.totalMinutes ? attempt.sectionStartedAt : null }
     : {
         currentSection: null,
         sectionStartedAt: null,
