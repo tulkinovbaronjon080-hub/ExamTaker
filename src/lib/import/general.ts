@@ -13,6 +13,10 @@
  *   ANSWER KEY
  *   Listening: 1 B, 2 C, 3 A …
  *
+ * The final exam layout is read too: "Task 1." headings, options "a) … b) … c)" (also on the question's own
+ * line), questions numbered by Word itself (their numbers are not in the text, so a line with a gap is the
+ * next question) and an answer key such as "Section 1: Listening" followed by "1. b" lines.
+ *
  * Paper-only parts (exam rules, draft space, "MARKER USE ONLY") are skipped.
  * Answers come from an ANSWER KEY at the end, from "= answer" after a question,
  * from a * or ✓ after the correct option — or the teacher fills them in in the editor.
@@ -37,15 +41,15 @@ export const GENERAL_TEMPLATE_NOTES = [
   "# HOW TO USE THIS TEMPLATE — lines starting with # are notes and are ignored. You can delete them.",
   "# 1. Start each section with a heading such as: SECTION 1. LISTENING (20 points). Sections: LISTENING, READING, GRAMMAR, VOCABULARY, WRITING.",
   "#    Add the time if you like: SECTION 3. GRAMMAR (20 points, 15 minutes). You can also set times in the editor.",
-  "# 2. Inside a section, start each task with its number and instruction, e.g. 1 Underline the correct word.",
-  "#    or with Questions 1-5. Listen and choose A, B, or C.",
-  "# 3. Number the questions yourself (1, 2, 3 …). Use ___ for a gap.",
-  "# 4. Multiple choice: options A, B, C under the question, on one line (A  6 pm   B  7 pm) or one per line.",
+  "# 2. Inside a section, start each task with Task 1. and its instruction, e.g. Task 1. Complete the sentences. (5 points)",
+  "# 3. Number the questions 1, 2, 3 … (Word's own numbering works too). Use ___ for a gap.",
+  "# 4. Multiple choice: options a) b) c) under the question, on one line (a) 6 pm   b) 7 pm) or one per line.",
   "# 5. Choose the correct word: write both words with a slash: There isn't some / any milk.",
   "# 6. Tick the correct word: a jar □ carton □ of jam.",
   "# 7. Matching: questions first (Speaker 1 ___), then the list A, B, C … after them.",
   "# 8. Writing: the task text, then a line like Write 70-100 words. Marking criteria: Task Achievement: ___ / 5 points.",
-  "# 9. Correct answers go in an ANSWER KEY at the end (as below), or after a question: = answer, or a * after the correct option.",
+  "# 9. Correct answers go in an ANSWER KEY at the end (as below: one section after another, 1. b, 2. went …),",
+  "#    or after a question: = answer, or a * after the correct option.",
   "#    You can also leave them out and fill them in in the editor. Paper-only parts (rules, draft space) are skipped.",
 ];
 
@@ -91,8 +95,99 @@ ANSWER KEY
 Multiple choice: 1 B, 2 A, 3 B, 4 C
 `;
 
-/** A sample in the template's format; it imports as a complete test. */
-export const GENERAL_TEMPLATE_SAMPLE = `ASSIGNMENT 1 — GENERAL ENGLISH
+/** The final exam layout: the downloadable template. It imports as a complete test. */
+export const GENERAL_TEMPLATE_SAMPLE = `FINAL EXAM — GENERAL ENGLISH
+
+SECTION 1. LISTENING (20 points). There are 6 multiple-choice questions in this section.
+Task 1. You will hear a conversation between two friends. For questions 1–3, circle the correct answer: a, b or c.
+1.	Where are Tom and Lucy?
+a) In a café.	b) At a bus stop.	c) In a library.
+2.	What does Lucy study?
+a) Music.	b) History.	c) Medicine.
+3.	When is Tom going to visit his aunt?
+a) On Friday.
+b) On Saturday.
+c) On Sunday.
+Task 2. You will hear three different people talking. For questions 4–6, circle the correct answer: a, b or c.
+4.	Speaker 1: What does the speaker do in the evening?
+a) Watches TV.	b) Goes running.	c) Cooks dinner.
+5.	Speaker 2: Which season does the speaker like?
+a) Spring	b) Summer	c) Winter
+6.	Speaker 3: How does the speaker go to work?
+a) By bus.	b) By bike.	c) On foot.
+
+SECTION 2. READING (20 points).
+
+A day at the market
+
+Every Saturday morning my grandfather and I go to the big market in the centre of our town. We leave home at seven o’clock because the best fruit is gone by nine.
+
+First we buy bread from a small bakery near the gate. Then we look for apples, pears and fresh herbs. My grandfather always talks to the farmers and asks about the weather.
+
+At the end we sit in a café and drink hot tea. Next week my cousin is going to come with us for the first time.
+
+Task 1. Complete the sentences with ONE word from the text. (10 points)
+They go to the market every __________ morning.
+First they buy __________ from a small bakery.
+Next week the writer’s __________ is going to come with them.
+Task 2. Read the text and decide whether the following statements are True (T) or False (F). (10 points)
+4. They leave home at nine o’clock.
+A) True	B) False
+5. The grandfather talks to the farmers.
+A) True	B) False
+6. They drink coffee in a café. A) True	B) False
+
+SECTION 3: GRAMMAR (10 points)
+Task 1. Complete the sentences with the correct form of the verbs in brackets. (5 points)
+My mother usually __________ (cook) dinner at six o’clock.
+Look! It __________ (snow) outside.
+We __________ (see) a good film last night.
+Task 2. Choose the correct answer: a, b, c or d. (5 points)
+4. There isn’t __________ bread in the kitchen.
+a) many	b) a	c) some	d) any
+5. __________ pen is this?a) Who’s	b) Whose	c) Who	d) Which of
+
+SECTION 4: VOCABULARY (10 points)
+Complete the sentences with the correct word. The first letter of the missing word is given.
+You can buy medicine at a p__________.
+We sleep in the b__________.
+The opposite of hot is __________.
+
+SECTION 5. WRITING (20 points)
+Write a short paragraph with the title My Favourite Place with 50–70 words. Use the Present Simple and Past Simple. Write complete sentences to answer the questions below.
+1. Where is your favourite place? (Present Simple)
+2. When did you first go there? (Past Simple)
+3. Why do you like it? (Present Simple)
+
+Answer key
+Section 1: Listening
+1. a
+2. c
+3. b
+4. b
+5. a
+6. c
+Section 2: Reading
+1. Saturday
+2. bread
+3. cousin
+4. B – False
+5. A – True
+6. B – False
+Section 3: Grammar
+1. cooks
+2. is snowing
+3. saw
+4. D – any
+5. B – Whose
+Section 4: Vocabulary
+1. pharmacy
+2. bedroom
+3. cold
+`;
+
+/** The older assignment layout ("Questions 1-5.", numbered tasks, A B C options, matching); still read the same way. */
+export const GENERAL_ASSIGNMENT_SAMPLE = `ASSIGNMENT 1 — GENERAL ENGLISH
 
 SECTION 1. LISTENING (20 points, 15 minutes)
 Questions 1-2. Listen to two friends in a café. Choose A, B, or C.
@@ -168,7 +263,16 @@ const ACADEMIC_HEADING_RE =
   /^(?:(?:section|part|bo['‘’]?lim)\s*\d{0,2}\s*[.:)\-–—]?\s*)?(multiple[\s-]*choice|mcqs?|listening|reading|grammar|vocabulary|writing|speaking)\b(.*)$/i;
 const ACADEMIC_KEY_RE =
   /^(?:(?:section|part)\s*\d{0,2}\s*[.:)\-–—]?\s*)?(multiple[\s-]*choice(?:\s+questions?)?|mcqs?|grammar|vocabulary|reading)\b\s*(?:\([^)]*\))?\s*[:.\-–—]?\s*(.*)$/i;
-const ANSWER_KEY_RE = /^(?:answer\s*key|answers|key|javoblar(?:\s*kaliti)?)\s*:?$/i;
+const ANSWER_KEY_RE =
+  /^(?:(?:sections?\s*\d[\d\s,–—-]*[:.]?\s*)?(?:objective\s+|correct\s+)?(?:answer\s*key|answers)|key|javoblar(?:\s*kaliti)?)\s*[:.]?$/i;
+/** "Task 1. Complete the sentences … (5 points)": a task inside a section. */
+const TASK_HEAD_RE = /^task\s*(\d{1,2})\s*[.:)]?\s*(.*)$/i;
+/** "(20 points). There are 10 questions …" after a section name: still the heading. */
+const HEADING_TAIL_RE = /^\s*\([^)]*\)\s*[.:]?(?:\s+\S.*)?$/;
+const stripPoints = (s: string) => s.replace(/\s*\(\s*\d{1,3}\s*(?:points?|pts|marks?|ball)\s*\)\s*\.?\s*$/i, "").trim();
+/** A letter answer written with its option: "B – False", "D) in front of". */
+const LETTER_WITH_TEXT_RE = /^\(?([A-H])\)?\s*[–—\-.:)]\s*\S/i;
+const GREETING_RE = /^(?:hi|hello|dear)\b/i;
 const MARKER_RE = /^(?:marker\s*use\s*only|(?:writing|marking|assessment)\s+criteria|baholash\s+mezonlari|for\s+(?:the\s+)?(?:teacher|marker)|draft\s*\/\s*notes)/i;
 const RUBRIC_RE = /^(.{3,60}?)\s*:\s*[_.\s]*\/\s*(\d{1,3})\s*(?:points?|pts|marks?|ball)?\s*$/i;
 /** A looser criterion, read only under "Writing criteria": "2. Grammar- 5", "Task achievement 5 scores". */
@@ -199,6 +303,8 @@ type Question = { n: number; text: string; options: Option[]; answer?: string; l
 type Group = { instructions: string[]; questions: Question[]; options: Option[]; range?: [number, number] };
 type SectionData = {
   points?: number;
+  /** Reading: the passage's lines as typed, with the number of empty lines before each. */
+  passage?: { text: string; gap: number }[];
   minutes?: number;
   groups: Group[];
   /** Numbered tasks seen so far ("1 Read the adverts…", "2 Read the adverts again…"). */
@@ -315,7 +421,59 @@ function sectionOf(name: string, academic: boolean): Sec | "speaking" {
   return academic && key !== "writing" && key !== "speaking" ? "mcq" : (key as Sec | "speaking");
 }
 
-/** "a) tea  b) coffee" → "A) tea  B) coffee": Academic papers often use small letters. */
+/**
+ * "6. The café is ___ the bank.a) next  b) between" → the question, then its options on a line of their own.
+ * Only for a numbered line whose options run a), b) … after the question.
+ */
+function splitGluedOptions(raw: string): string[] {
+  if (!/^\s*\d{1,2}\s*[.)]?\s*\S/.test(raw)) return [raw];
+  const m = /(?<=[\s.?!…_”"’])\(?[aA]\)(?=\s*\S)/.exec(raw);
+  if (!m) return [raw];
+  const tail = raw.slice(m.index);
+  if (!/\s\(?[bB]\)\s*\S/.test(tail)) return [raw];
+  return [raw.slice(0, m.index).trimEnd(), tail];
+}
+
+/**
+ * The reading text from its lines: a short first line is the title. Word papers often break a paragraph
+ * into lines of their own; when paragraphs are kept apart by more empty lines than those, the lines are
+ * joined again, and a line cut off in the middle of a sentence always goes on with the next one.
+ */
+function buildPassage(lines: { text: string; gap: number }[]): { title?: string; paragraphs: string[] } {
+  let title: string | undefined;
+  let rest = lines;
+  const first = lines[0];
+  if (first && lines.length > 1 && (isCaps(first.text) || (first.text.length < 70 && !/[.!?,;:]$/.test(first.text) && !GREETING_RE.test(first.text)))) {
+    title = titleCase(first.text);
+    rest = lines.slice(1);
+  }
+  const wideGaps = rest.slice(1).some((l) => l.gap >= 2);
+  const paragraphs: string[] = [];
+  for (const l of rest) {
+    const prev = paragraphs.at(-1);
+    const greeting = prev != null && prev.length < 40 && GREETING_RE.test(prev);
+    const cut = prev != null && !/[.!?…"”’)]$/.test(prev);
+    if (prev != null && !greeting && ((wideGaps && l.gap <= 1) || cut)) paragraphs[paragraphs.length - 1] = `${prev} ${l.text}`;
+    else paragraphs.push(l.text);
+  }
+  return { title, paragraphs };
+}
+
+/**
+ * "in the w___" gives the first letter: a student may type the whole word or only the rest of it,
+ * so "wardrobe" in the key also accepts "ardrobe".
+ */
+function withHintLetter(prompt: string, answer: string | string[]): string | string[] {
+  // "w___" or "t ___"; but "a ___" and "I ___" are words of their own.
+  const m = /(?:^|[\s(“"‘'])(\p{L})( ?)___/u.exec(prompt);
+  const hint = m && !(m[2] && /^[aAI]$/.test(m[1])) ? m[1] : undefined;
+  if (!hint || prompt.split("___").length !== 2) return answer;
+  const all = Array.isArray(answer) ? answer : [answer];
+  const rest = all.filter((a) => a.length > 1 && a[0].toLowerCase() === hint.toLowerCase()).map((a) => a.slice(1));
+  return rest.length ? [...all, ...rest.filter((r) => !all.includes(r))] : answer;
+}
+
+/** "a) tea  b) coffee" → "A) tea  B) coffee": many papers use small letters. */
 const capitalKeys = (raw: string) => raw.replace(/(^|\s)\(?([a-h])\)(?=\s*\S)/g, (_, a: string, k: string) => `${a}${k.toUpperCase()})`);
 
 /**
@@ -327,7 +485,21 @@ export function parseGeneralTemplate(text: string, format: "general" | "academic
   const headingRe = academic ? ACADEMIC_HEADING_RE : SECTION_HEADING_RE;
   const keyRe = academic ? ACADEMIC_KEY_RE : KEY_SECTION_RE;
   const warnings: string[] = [];
-  const rawLines = text.replace(/\r\n?/g, "\n").split("\n").map((l) => (academic ? capitalKeys(l) : l));
+  const rawLines: string[] = [];
+  /** Empty lines before each line (Word puts one between its paragraphs). */
+  const gaps: number[] = [];
+  let empty = 0;
+  for (const l of text.replace(/\r\n?/g, "\n").split("\n")) {
+    if (!cleanLine(l)) {
+      empty++;
+      continue;
+    }
+    splitGluedOptions(l).forEach((piece, k) => {
+      rawLines.push(capitalKeys(piece));
+      gaps.push(k === 0 ? empty : 0);
+    });
+    empty = 0;
+  }
   const data: Partial<Record<Sec, SectionData>> = {};
   const preamble: string[] = [];
   const key: Partial<Record<Sec, Map<number, string>>> = {};
@@ -382,6 +554,8 @@ export function parseGeneralTemplate(text: string, format: "general" | "academic
         for (const m of rest.matchAll(/(\d{1,2})\s*[.):\-–]?\s*([A-H])\b/gi)) map.set(Number(m[1]), m[2]);
         continue;
       }
+      // "Listening and Reading: 2 points per correct answer." is about marking, not answers.
+      if (/\bpoints?\b/i.test(rest)) continue;
       for (const chunk of rest.split(/\s*[,;]\s*|\t+/)) {
         const m = /^(\d{1,2})\s*[.):\-–]?\s*(.+)$/.exec(chunk.trim());
         if (m) map.set(Number(m[1]), m[2].trim());
@@ -399,9 +573,11 @@ export function parseGeneralTemplate(text: string, format: "general" | "academic
     }
 
     // ---- Section heading: "SECTION 1. LISTENING (20 points)" ----
-    const heading = line.length < 80 ? headingRe.exec(line) : null;
+    const heading = line.length < 80 || /^(?:section|part)\b/i.test(line) ? headingRe.exec(line) : null;
     const isHeading =
-      heading != null && !/[a-z]{2,}/i.test(heading[2].replace(HEADING_WORDS, " ").replace(/[\d\s.,:;()\-–—/]+/g, " "));
+      heading != null &&
+      ((line.length < 80 && !/[a-z]{2,}/i.test(heading[2].replace(HEADING_WORDS, " ").replace(/[\d\s.,:;()\-–—/]+/g, " "))) ||
+        (/^(?:section|part)\b/i.test(line) && HEADING_TAIL_RE.test(heading[2])));
     if (heading && isHeading) {
       const name = sectionOf(heading[1], academic);
       if (name === "speaking") {
@@ -448,6 +624,14 @@ export function parseGeneralTemplate(text: string, format: "general" | "academic
         s.maxWords = Number(range[2]);
       } else if (least) s.minWords = Number(least[1]);
       s.prompt.push(line);
+      continue;
+    }
+
+    // ---- "Task 1. Complete the sentences … (5 points)" ----
+    const task = TASK_HEAD_RE.exec(line);
+    if (task) {
+      s.tasks = Number(task[1]);
+      newGroup(s, stripPoints(task[2]) ? [stripPoints(task[2])] : []);
       continue;
     }
 
@@ -516,8 +700,20 @@ export function parseGeneralTemplate(text: string, format: "general" | "academic
       continue;
     }
 
+    // ---- A gap with no number: Word numbered the question itself, so it is the next one ----
+    if (g0 && HAS_BLANK_RE.test(line) && !EXAMPLE_RE.test(line)) {
+      g0.questions.push({ n: expected, text: line, options: [], line: ln });
+      expected++;
+      continue;
+    }
+
     // ---- Any other text ----
-    if (section === "reading" && (!g0 || g0.questions.length === 0) && (line.length > 90 || isCaps(line))) {
+    if (section === "reading" && !g0 && !(TASK_VERB_RE.test(line) && line.length < 120 && !s.passage?.length)) {
+      // The reading text before its first task.
+      (s.passage ??= []).push({ text: line, gap: gaps[i] });
+      continue;
+    }
+    if (section === "reading" && g0 && g0.questions.length === 0 && (line.length > 90 || isCaps(line))) {
       // The reading text (after the task instruction, before the questions).
       if (isCaps(line) && !s.passageTitle && !s.paragraphs.length) s.passageTitle = titleCase(line);
       else s.paragraphs.push(line);
@@ -586,7 +782,8 @@ export function parseGeneralTemplate(text: string, format: "general" | "academic
       const built: Built[] = g.questions.map((q) => {
         const given = answers?.get(q.n) ?? q.answer;
         const tick = tickChoice(q.text);
-        const slash = !q.options.length && !tick && choose ? slashChoice(q.text) : null;
+        // "(be going to / travel)" is a hint in brackets, not a choice between two words.
+        const slash = !q.options.length && !tick && choose && !/\([^)]*\/[^)]*\)/.test(q.text) ? slashChoice(q.text) : null;
         const options: Option[] = q.options.length
           ? q.options
           : tick
@@ -598,7 +795,7 @@ export function parseGeneralTemplate(text: string, format: "general" | "academic
           let letter = options.find((o) => o.correct)?.key ?? "";
           if (given) {
             const g1 = given.trim();
-            const byLetter = /^\(?([A-H])\)?$/i.exec(g1);
+            const byLetter = /^\(?([A-H])\)?$/i.exec(g1) ?? LETTER_WITH_TEXT_RE.exec(g1);
             const byText = options.find((o) => o.text.toLowerCase() === g1.toLowerCase());
             if (byLetter) letter = byLetter[1].toUpperCase();
             else if (byText) letter = byText.key;
@@ -613,10 +810,8 @@ export function parseGeneralTemplate(text: string, format: "general" | "academic
           return { kind: "mcq", q: { n: q.n, prompt: q.text, options: options.map((o) => o.text), answer: "" } };
         }
         if (!given) missing++;
-        return {
-          kind: "gap",
-          q: { n: q.n, prompt: q.text.replace(BLANKS_RE, "___"), answer: given ? splitAnswers(given) : "" },
-        };
+        const prompt = q.text.replace(BLANKS_RE, "___");
+        return { kind: "gap", q: { n: q.n, prompt, answer: given ? withHintLetter(prompt, splitAnswers(given)) : "" } };
       });
       let first = true;
       for (let k = 0; k < built.length; ) {
@@ -656,6 +851,11 @@ export function parseGeneralTemplate(text: string, format: "general" | "academic
     if (sKey === "listening") {
       content.listening = { ...base, classroomMode: true, parts: [{ title: "", groups }] };
     } else if (sKey === "reading") {
+      if (s.passage?.length) {
+        const built = buildPassage(s.passage);
+        s.passageTitle ??= built.title;
+        s.paragraphs.unshift(...built.paragraphs);
+      }
       if (!s.paragraphs.length) warnings.push("Reading: no reading text was found (long paragraphs before the questions).");
       content.reading = {
         ...base,

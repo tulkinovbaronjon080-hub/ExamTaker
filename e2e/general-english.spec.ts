@@ -49,48 +49,54 @@ test("General English: import → take → mark → result → export", async ({
   await visible(page, 'input[name="examType"][value="general"]').check();
   await visible(page, '[aria-label="Import test from Word or PDF"]').setInputFiles(TEMPLATE);
   await expect(visible(page, "[role=status]")).not.toContainText("Reading the file…");
-  await expect(visible(page, "#title")).toHaveValue("Assignment 1 — General English");
-  await expect(visible(page, "summary").filter({ hasText: "Answer key" })).toContainText("17 / 17");
+  await expect(visible(page, "#title")).toHaveValue("Final Exam — General English");
+  await expect(visible(page, "summary").filter({ hasText: "Answer key" })).toContainText("20 / 20");
   // A time for each section, so every section has its own start screen.
   await visible(page, "label").filter({ hasText: "A separate time for each section" }).click();
+  // No photo step: the test browser has no camera.
+  await visible(page, 'input[name="requirePhoto"]').uncheck();
   await visible(page, 'input[name="published"]').check();
   await visible(page, "button").filter({ hasText: "Create test" }).click();
   await page.waitForURL(/\/admin\/tests\/\d+$/);
 
   /* Student takes it. */
   await login(page, "student");
-  const card = visible(page, "article").filter({ hasText: "Assignment 1" });
+  const card = visible(page, "article").filter({ hasText: "Final Exam" });
   await card.getByRole("button").first().click();
   await page.waitForURL("**/exam/**");
   const attemptUrl = page.url();
   await expect(visible(page, "main").first()).toContainText("General English");
 
-  // Listening: Q1 = B and Q2 = C are right, the matching questions are left empty → 2/5 of 20 = 8.
+  // Listening: Q1–3 are right, Q4–6 are left empty → 3/6 of 20 = 10.
   await startSection(page, "Listening");
-  await page.locator('input[name="L1"][value="B"]').check({ force: true });
+  await page.locator('input[name="L1"][value="A"]').check({ force: true });
   await page.locator('input[name="L2"][value="C"]').check({ force: true });
+  await page.locator('input[name="L3"][value="B"]').check({ force: true });
   await finishSection(page);
 
   // Reading: nothing answered → 0.
   await startSection(page, "Reading");
   await finishSection(page);
 
-  // Grammar: Q3 "went" is right → 1/4 of 20 = 5.
+  // Grammar: Q3 "saw" is right → 1/5 of 10 = 2.
   await startSection(page, "Grammar");
-  await visible(page, 'input[aria-label="Question 3"]').fill("went");
+  await visible(page, 'input[aria-label="Question 3"]').fill("saw");
   await finishSection(page);
 
-  // Vocabulary: nothing answered → 0.
+  // Vocabulary: all right, Q1 typed without the letter the paper gives ("p___") → 10.
   await startSection(page, "Vocabulary");
+  await visible(page, 'input[aria-label="Question 1"]').fill("harmacy");
+  await visible(page, 'input[aria-label="Question 2"]').fill("bedroom");
+  await visible(page, 'input[aria-label="Question 3"]').fill("cold");
   await finishSection(page);
 
   await startSection(page, "Writing");
-  await expect(visible(page, "main").first()).toContainText("70–100 words");
+  await expect(visible(page, "main").first()).toContainText("50–70 words");
   await visible(page, "textarea").fill("Last summer I went to Samarkand with my family. ".repeat(8));
   await finishSection(page);
   await page.waitForURL("**/student/results/**");
 
-  /* Teacher marks the writing: 4 + 4 + 3 + 5 = 16 → total 8 + 0 + 5 + 0 + 16 = 29. */
+  /* Teacher marks the writing: 4 + 4 + 3 + 5 = 16 → total 10 + 0 + 2 + 10 + 16 = 38 of 80. */
   const attemptId = attemptUrl.split("/").pop();
   await login(page, "teacher");
   await page.goto(`/admin/attempts/${attemptId}`);
@@ -120,7 +126,7 @@ test("General English: import → take → mark → result → export", async ({
   /* Student sees the total. */
   await login(page, "student");
   await page.goto(`/student/results/${attemptId}`);
-  await expect(visible(page, "main").first()).toContainText("29 / 100");
+  await expect(visible(page, "main").first()).toContainText("38 / 80");
 
   expect(errors).toEqual([]);
 });

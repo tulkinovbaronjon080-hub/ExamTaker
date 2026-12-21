@@ -233,18 +233,23 @@ Staff panel → Tests → New test. First choose the **exam type**:
 | Sections | Listening, Reading, Writing, Speaking | Listening, Reading, Grammar, Vocabulary, Writing |
 | Result | Bands 0–9, overall band | Points per section (default 20), total e.g. 83 / 100 |
 | Writing | 4 IELTS criteria per task (bands) | The test's marking criteria, e.g. 4 × 5 points |
-| Word template | IELTS template | General English template (university assignment style) |
+| Word template | IELTS template | General English template (final exam layout) |
 
 In both types the teacher ticks which sections are **taken on the computer**;
 unticked sections are left out of the test and of the total.
 
 ### General English (university course tests)
 
-Upload the test exactly as it is printed for students (e.g. *Assignment 3
-Version A.docx*) after choosing **General English**. The importer
+Upload the test exactly as it is printed for students (e.g. *Final Exam
+Version A.docx*) after choosing **General English**. The downloadable template is the final exam
+layout (Listening 20, Reading 20, Grammar 10, Vocabulary 10, Writing 20 points). The importer
 (`src/lib/import/general.ts`) understands:
 
-- headings like `SECTION 1. LISTENING (20 points)` — points (and minutes, if given);
+- headings like `SECTION 1. LISTENING (20 points)` — points (and minutes, if given), also with a sentence after them;
+- `Task 1. …` headings, options `a) … b) … c)` (also typed on the question's own line), and
+  questions numbered by Word's own list numbering (a line with a gap is the next question);
+  where a gap gives the first letter (`in the w___`), both the whole word and the rest of it are accepted;
+- a reading text before its tasks, with a short first line as its title (a paragraph Word split into lines is joined again);
 - tasks numbered inside a section (`1 Read the adverts…`, `2 Complete the sentences…`)
   and `Questions 6-10. …` blocks (questions numbered 1–5 inside them are renumbered);
 - options on one line (`A  6 pm   B  7 pm   C  8 pm`) or one per line;
@@ -253,7 +258,8 @@ Version A.docx*) after choosing **General English**. The importer
 - matching lists placed after the questions (`Speaker 1 ___` … then `A …`, `B …`);
 - the writing task, its word limit (`Write 70-100 words`) and marking criteria
   (`Task Achievement: ___ / 5 points`);
-- an optional `ANSWER KEY` at the end (`Listening: 1 B, 2 C …`).
+- an optional `ANSWER KEY` at the end (`Listening: 1 B, 2 C …`, or `Section 1: Listening` then
+  `1. b`, `6. B – False` one per line).
 
 Exam rules, draft space and "MARKER USE ONLY" are skipped. Printed tests usually
 have no answers, so the editor's **Answer key** panel lists every question:

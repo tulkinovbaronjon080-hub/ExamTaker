@@ -1,8 +1,81 @@
 import { describe, expect, it } from "vitest";
-import { GENERAL_TEMPLATE_SAMPLE, parseGeneralTemplate } from "@/lib/import/general";
+import { GENERAL_ASSIGNMENT_SAMPLE as GENERAL_TEMPLATE_SAMPLE, GENERAL_TEMPLATE_SAMPLE as FINAL_SAMPLE, parseGeneralTemplate } from "@/lib/import/general";
 import { type QuestionGroup, testContentSchema } from "@/lib/test-schema";
 
 const answersOf = (groups: QuestionGroup[]) => groups.flatMap((g) => g.questions.map((q) => q.answer));
+
+describe("General English importer: final exam layout", () => {
+  const r = parseGeneralTemplate(FINAL_SAMPLE);
+  const c = testContentSchema.parse(r.content);
+  const groups = (s: "listening" | "grammar" | "vocabulary") => c[s]!.parts.flatMap((p) => p.groups);
+
+  it("imports the downloadable template as a complete, valid test", () => {
+    expect(r.warnings).toEqual([]);
+    expect(r.notes ?? []).toEqual([]);
+    expect(r.title).toBe("Final Exam — General English");
+    expect([c.listening?.points, c.reading?.points, c.grammar?.points, c.vocabulary?.points]).toEqual([20, 20, 10, 10]);
+  });
+
+  it("reads Task headings and small-letter options, on one line or one per line", () => {
+    const [t1, t2] = groups("listening");
+    expect(t1.instructions).toMatch(/^You will hear a conversation/);
+    expect(t1.type === "mcq" && t1.questions.map((q) => q.options.length)).toEqual([3, 3, 3]);
+    expect(t1.type === "mcq" && t1.questions[0].options).toEqual(["In a café.", "At a bus stop.", "In a library."]);
+    expect(t2.questions.map((q) => q.n)).toEqual([4, 5, 6]);
+  });
+
+  it("numbers questions Word numbered itself, and splits options typed on the question's line", () => {
+    const [gaps, choices] = groups("grammar");
+    expect(gaps.questions.map((q) => [q.n, q.answer])).toEqual([[1, "cooks"], [2, "is snowing"], [3, "saw"]]);
+    expect(gaps.instructions).not.toMatch(/points/);
+    expect(choices.type === "mcq" && choices.questions[1]).toMatchObject({ n: 5, prompt: "___ pen is this?", answer: "B" });
+    // A given first letter: the whole word or the rest of it.
+    expect(answersOf(groups("vocabulary"))).toEqual([["pharmacy", "harmacy"], ["bedroom", "edroom"], "cold"]);
+  });
+
+  it("keeps the reading text with its title, and reads True/False answers written out", () => {
+    const passage = c.reading!.passages[0];
+    expect(passage.title).toBe("A day at the market");
+    expect(passage.paragraphs).toHaveLength(3);
+    expect(answersOf(passage.groups)).toEqual(["Saturday", "bread", "cousin", "B", "A", "B"]);
+  });
+
+  it("joins a paragraph Word split into lines, and keeps a letter's greeting apart", () => {
+    const text = [
+      "SECTION 2. READING (20 points).",
+      "",
+      "A long walk",
+      "",
+      "We walked to the lake",
+      "",
+      "and back again.",
+      "",
+      "",
+      "",
+      "It took all day.",
+      "",
+      "Task 1. Complete the sentences. (10 points)",
+      "We walked to the __________.",
+    ].join("\n");
+    const p = parseGeneralTemplate(text).content as { reading: { passages: { title: string; paragraphs: string[] }[] } };
+    expect(p.reading.passages[0]).toMatchObject({ title: "A long walk", paragraphs: ["We walked to the lake and back again.", "It took all day."] });
+    const letter = parseGeneralTemplate(text.replace("A long walk", "Hi Anna")).content as typeof p;
+    expect(letter.reading.passages[0].paragraphs[0]).toBe("Hi Anna");
+  });
+
+  it("does not take the article in 'a ___' for a given letter", () => {
+    const res = parseGeneralTemplate(["SECTION 4: VOCABULARY (10 points)", "Complete the sentences.", "She has a __________ in her bag.", "He is t __________.", "Answer key", "Section 4: Vocabulary", "1. apple", "2. tired"].join("\n"));
+    expect(answersOf(testContentSchema.parse(res.content).vocabulary!.parts[0].groups)).toEqual(["apple", ["tired", "ired"]]);
+  });
+
+  it("does not take a hint in brackets for a choice", () => {
+    const res = parseGeneralTemplate(
+      ["SECTION 3: GRAMMAR (10 points)", "Task 1. Complete the sentences with the correct form of the verbs in brackets.", "They __________ (be going to / visit) Khiva.", "Answer key", "Section 3: Grammar", "1. are going to visit"].join("\n"),
+    );
+    expect(res.warnings).toEqual([]);
+    expect(answersOf(testContentSchema.parse(res.content).grammar!.parts[0].groups)).toEqual(["are going to visit"]);
+  });
+});
 
 describe("General English importer", () => {
   const r = parseGeneralTemplate(GENERAL_TEMPLATE_SAMPLE);

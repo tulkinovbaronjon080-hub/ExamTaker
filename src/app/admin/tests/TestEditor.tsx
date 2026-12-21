@@ -407,7 +407,7 @@ export function TestEditor({
       setContent(JSON.stringify({ format: f, ...(wholeExam ? { totalMinutes: totalMinutes ?? sectionMinutes(sections) } : {}), ...sections }, null, 2));
       removed.current = {};
       // Name the test after the document's first line, or else the file name.
-      if (!title.trim()) setTitle(data.title ?? file.name.replace(/\.[^.]+$/, "").replace(/[_]+/g, " "));
+      if (!title.trim()) setTitle(data.title ?? file.name.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").replace(/\s*\(\d+\)$/, ""));
       setImportInfo({ name: file.name, warnings: data.warnings ?? [], notes: data.notes ?? [] });
     } catch (e) {
       setImportInfo({ name: file.name, warnings: [], notes: [], error: (e as Error).message });
