@@ -567,6 +567,7 @@ export function ExamShell(props: ExamProps) {
                       onAnswer={setAnswer}
                       onToggleFlag={toggleFlag}
                       onFocusQuestion={setCurrentQ}
+                      notGiven={props.format === "ielts"}
                     />
                   </div>
                 ))}
@@ -592,6 +593,7 @@ export function ExamShell(props: ExamProps) {
                         onAnswer={setAnswer}
                         onToggleFlag={toggleFlag}
                         onFocusQuestion={setCurrentQ}
+                        notGiven={props.format === "ielts"}
                       />
                     </div>
                   }

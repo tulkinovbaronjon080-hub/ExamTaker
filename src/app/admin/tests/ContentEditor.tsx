@@ -6,7 +6,7 @@ import { cx, ui } from "@/components/ui";
 import type { Messages } from "@/i18n";
 import { fmt } from "@/i18n/fmt";
 import { DEFAULT_RUBRIC } from "@/lib/scoring";
-import type { ExamFormat } from "@/lib/test-schema";
+import { binaryChoices, type ExamFormat } from "@/lib/test-schema";
 
 /**
  * Visual editor for a test's content: every text, question, option, answer, audio and image
@@ -25,8 +25,9 @@ const SECTION_ORDER: SectionKey[] = ["listening", "reading", "grammar", "vocabul
 const GROUP_TYPES: GroupType[] = ["mcq", "tfng", "ynng", "gap", "matching"];
 /** Academic English has only multiple-choice questions. */
 const typesFor = (section: SectionKey): GroupType[] => (section === "mcq" ? ["mcq"] : GROUP_TYPES);
-const TF = ["TRUE", "FALSE", "NOT GIVEN"];
-const YN = ["YES", "NO", "NOT GIVEN"];
+/** A course test's True/False and Yes/No questions have no NOT GIVEN, so their names drop it too. */
+const typeLabel = (t: T, x: GroupType, format: ExamFormat) =>
+  format !== "ielts" && x === "tfng" ? t.types.tf : format !== "ielts" && x === "ynng" ? t.types.yn : t.types[x];
 /** Most parts / texts / tasks a section may have (as in the schema). */
 const LIMITS = { listening: 4, reading: 3, grammar: 10, vocabulary: 10, mcq: 10, writing: 2, speaking: 3 };
 /** The shared input style without its full width, so fields can sit side by side (each sets its own width). */
@@ -420,7 +421,7 @@ function CommitInput({
 /* ---------- question groups ---------- */
 
 function GroupsEditor({ path, section }: { path: Path; section: SectionKey }) {
-  const { raw, edit, t } = useEditor();
+  const { raw, edit, t, format } = useEditor();
   const ask = useAsk();
   const groups = list(getIn(raw, path));
   const [newType, setNewType] = useState<GroupType>("mcq");
@@ -453,7 +454,7 @@ function GroupsEditor({ path, section }: { path: Path; section: SectionKey }) {
         >
           {typesFor(section).map((x) => (
             <option key={x} value={x}>
-              {t.types[x]}
+              {typeLabel(t, x, format)}
             </option>
           ))}
         </select>
@@ -470,7 +471,7 @@ function GroupsEditor({ path, section }: { path: Path; section: SectionKey }) {
 }
 
 function GroupEditor({ path, section, onRemove }: { path: Path; section: SectionKey; onRemove?: () => void }) {
-  const { raw, edit, t } = useEditor();
+  const { raw, edit, t, format } = useEditor();
   const g = obj(getIn(raw, path));
   const type = (GROUP_TYPES as string[]).includes(str(g.type)) ? (g.type as GroupType) : "mcq";
   const questions = list(g.questions);
@@ -492,7 +493,7 @@ function GroupEditor({ path, section, onRemove }: { path: Path; section: Section
           >
             {typesFor(section).map((x) => (
               <option key={x} value={x}>
-                {t.types[x]}
+                {typeLabel(t, x, format)}
               </option>
             ))}
           </select>
@@ -581,7 +582,7 @@ function MatchingOptions({ path }: { path: Path }) {
 }
 
 function QuestionEditor({ path, type, keys, onRemove }: { path: Path; type: GroupType; keys: string[]; onRemove?: () => void }) {
-  const { raw, edit, t } = useEditor();
+  const { raw, edit, t, format } = useEditor();
   const q = obj(getIn(raw, path));
   const n = str(q.n);
   const answer = q.answer;
@@ -675,7 +676,7 @@ function QuestionEditor({ path, type, keys, onRemove }: { path: Path; type: Grou
               className={cx(INPUT, "w-auto py-1.5 text-sm", !str(answer) && "border-amber-400 bg-amber-50")}
             >
               <option value="">{t.choose}</option>
-              {(type === "tfng" ? TF : type === "ynng" ? YN : keys).map((v) => (
+              {(type === "tfng" || type === "ynng" ? binaryChoices(type, format) : keys).map((v) => (
                 <option key={v} value={v}>
                   {v}
                 </option>

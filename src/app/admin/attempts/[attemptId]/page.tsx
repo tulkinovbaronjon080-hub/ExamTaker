@@ -193,7 +193,7 @@ export default async function AttemptPage({ params }: PageProps<"/admin/attempts
           ) : (
             <GradeForm
               // Fresh fields when AI marks arrive while the page is open.
-              key={attempt.gradedAt?.getTime() ?? "new"}
+              version={attempt.gradedAt?.getTime() ?? "new"}
               attemptId={attempt.id}
               writingTasks={test.content.writing?.tasks.length ?? 0}
               hasSpeaking={Boolean(test.content.speaking)}

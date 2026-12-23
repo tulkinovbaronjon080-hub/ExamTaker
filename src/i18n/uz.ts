@@ -320,6 +320,8 @@ export const uz: Messages = {
       mcq: "Variantli savol (A, B, C…)",
       tfng: "True / False / Not given",
       ynng: "Yes / No / Not given",
+      tf: "True / False",
+      yn: "Yes / No",
       gap: "Bo‘sh joyni to‘ldirish",
       matching: "Moslashtirish (ro‘yxatdan tanlash)",
     },

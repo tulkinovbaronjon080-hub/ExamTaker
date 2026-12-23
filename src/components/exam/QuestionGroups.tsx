@@ -12,6 +12,8 @@ type Props = {
   onAnswer: (key: string, value: string) => void;
   onToggleFlag: (n: number) => void;
   onFocusQuestion: (n: number) => void;
+  /** Offer NOT GIVEN in True/False and Yes/No questions. Only IELTS has it; course tests are True/False only. */
+  notGiven?: boolean;
 };
 
 const letter = (i: number) => String.fromCharCode(65 + i);
@@ -101,10 +103,11 @@ function GroupBody({ group, ...p }: Props & { group: PublicGroup }) {
 
     case "tfng":
     case "ynng": {
-      const values = group.type === "tfng" ? ["TRUE", "FALSE", "NOT GIVEN"] : ["YES", "NO", "NOT GIVEN"];
+      const notGiven = p.notGiven ?? true;
+      const values = [...(group.type === "tfng" ? ["TRUE", "FALSE"] : ["YES", "NO"]), ...(notGiven ? ["NOT GIVEN"] : [])];
       return (
         <>
-          <TfngLegend type={group.type} />
+          <TfngLegend type={group.type} notGiven={notGiven} />
           <ul className="mt-4 space-y-6">
             {group.questions.map((q) => (
               <QuestionShell key={q.n} n={q.n} {...p}>
@@ -168,8 +171,8 @@ function GroupBody({ group, ...p }: Props & { group: PublicGroup }) {
   }
 }
 
-function TfngLegend({ type }: { type: "tfng" | "ynng" }) {
-  const rows =
+function TfngLegend({ type, notGiven }: { type: "tfng" | "ynng"; notGiven: boolean }) {
+  const all =
     type === "tfng"
       ? [
           ["TRUE", "if the statement agrees with the information"],
@@ -181,6 +184,7 @@ function TfngLegend({ type }: { type: "tfng" | "ynng" }) {
           ["NO", "if the statement contradicts the views of the writer"],
           ["NOT GIVEN", "if it is impossible to say what the writer thinks about this"],
         ];
+  const rows = notGiven ? all : all.filter(([k]) => k !== "NOT GIVEN");
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[15px]">
       {rows.map(([k, v]) => (

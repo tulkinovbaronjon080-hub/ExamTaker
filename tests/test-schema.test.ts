@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SAMPLE_GENERAL, SAMPLE_SPEAKING, SAMPLE_TEST } from "@/lib/sample-test";
 import {
+  binaryChoices,
   countQuestions,
   groupsOf,
   questionNumbers,
@@ -63,6 +64,19 @@ describe("testContentSchema", () => {
   it("rejects a multiple-choice answer beyond the options", () => {
     const g = { type: "mcq", questions: [{ n: 1, prompt: "?", options: ["a", "b"], answer: "C" }] };
     expect(issues({ listening: { parts: [{ groups: [g] }] } })).toContain("listening Q1: answer C but only 2 options.");
+  });
+
+  it("keeps NOT GIVEN for IELTS tests only", () => {
+    const tf = (answer: string) => ({ type: "tfng", questions: [{ n: 1, prompt: "It rained.", answer }] });
+    const test = (format: string, answer: string) => issues({ format, vocabulary: { parts: [{ groups: [tf(answer)] }] } });
+    const message = "vocabulary Q1: NOT GIVEN is only an IELTS answer. Choose TRUE or FALSE.";
+    expect(test("ielts", "NOT GIVEN")).not.toContain(message);
+    expect(test("general", "NOT GIVEN")).toContain(message);
+    expect(test("general", "FALSE")).toEqual([]);
+    expect(binaryChoices("tfng", "ielts")).toEqual(["TRUE", "FALSE", "NOT GIVEN"]);
+    expect(binaryChoices("tfng", undefined)).toEqual(["TRUE", "FALSE", "NOT GIVEN"]);
+    expect(binaryChoices("tfng", "general")).toEqual(["TRUE", "FALSE"]);
+    expect(binaryChoices("ynng", "education")).toEqual(["YES", "NO"]);
   });
 
   it("rejects duplicate speaking numbers", () => {

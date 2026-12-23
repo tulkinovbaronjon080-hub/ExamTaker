@@ -322,6 +322,9 @@ export const en = {
       mcq: "Multiple choice (A, B, C…)",
       tfng: "True / False / Not given",
       ynng: "Yes / No / Not given",
+      // The same types in a course test, which has no NOT GIVEN.
+      tf: "True / False",
+      yn: "Yes / No",
       gap: "Fill in the gap",
       matching: "Matching (choose from a list)",
     },

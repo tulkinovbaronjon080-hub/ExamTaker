@@ -320,6 +320,8 @@ export const ru: Messages = {
       mcq: "Выбор варианта (A, B, C…)",
       tfng: "True / False / Not given",
       ynng: "Yes / No / Not given",
+      tf: "True / False",
+      yn: "Yes / No",
       gap: "Заполнить пропуск",
       matching: "Сопоставление (выбор из списка)",
     },

@@ -201,6 +201,12 @@ const speakingSection = z.object({
 export const EXAM_FORMATS = ["ielts", "general", "academic", "education"] as const;
 export type ExamFormat = (typeof EXAM_FORMATS)[number];
 
+/** The answers a True/False or Yes/No question offers. NOT GIVEN is an IELTS answer; course tests have only two. */
+export const binaryChoices = (type: "tfng" | "ynng", format: ExamFormat | undefined): string[] => [
+  ...(type === "tfng" ? ["TRUE", "FALSE"] : ["YES", "NO"]),
+  ...((format ?? "ielts") === "ielts" ? ["NOT GIVEN"] : []),
+];
+
 /** Formats with a fixed set of automatically marked sections (Writing may always be added). */
 const ONLY: Partial<Record<ExamFormat, { sections: string[]; message: string }>> = {
   academic: { sections: ["mcq"], message: "An Academic English test has only Multiple Choice and Writing." },
@@ -286,6 +292,17 @@ export const testContentSchema = z
                   code: "custom",
                   path: [name],
                   message: `${name} Q${q.n}: answer "${q.answer}" is not one of the option keys.`,
+                });
+              }
+            }
+          }
+          if ((g.type === "tfng" || g.type === "ynng") && content.format !== "ielts") {
+            for (const q of g.questions) {
+              if (q.answer === "NOT GIVEN") {
+                ctx.addIssue({
+                  code: "custom",
+                  path: [name],
+                  message: `${name} Q${q.n}: NOT GIVEN is only an IELTS answer. Choose ${g.type === "tfng" ? "TRUE or FALSE" : "YES or NO"}.`,
                 });
               }
             }

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { cx, ui } from "@/components/ui";
 import type { Messages } from "@/i18n";
 import { fmt } from "@/i18n/fmt";
+import { binaryChoices, EXAM_FORMATS } from "@/lib/test-schema";
 
 /**
  * Answer key editor: every auto-marked question with a control to set its correct answer.
@@ -30,13 +31,12 @@ const SECTIONS: [AutoSection, "parts" | "passages"][] = [
   ["vocabulary", "parts"],
   ["mcq", "parts"],
 ];
-const TF = ["TRUE", "FALSE", "NOT GIVEN"];
-const YN = ["YES", "NO", "NOT GIVEN"];
 
 const arr = (v: unknown): Json[] => (Array.isArray(v) ? (v.filter((x) => x && typeof x === "object") as Json[]) : []);
 
 function collect(raw: Json, labels: Record<AutoSection, string>): { title: string; rows: Row[] }[] {
   const out: { title: string; rows: Row[] }[] = [];
+  const format = EXAM_FORMATS.find((f) => f === raw.format);
   for (const [section, container] of SECTIONS) {
     const title = labels[section];
     const s = raw[section];
@@ -53,7 +53,7 @@ function collect(raw: Json, labels: Record<AutoSection, string>): { title: strin
               label: String(o),
             }));
           } else if (type === "tfng" || type === "ynng") {
-            options = (type === "tfng" ? TF : YN).map((v) => ({ value: v, label: v }));
+            options = binaryChoices(type, format).map((v) => ({ value: v, label: v }));
           } else if (type === "matching") {
             options = arr(g.options).map((o) => ({ value: String(o.key), label: String(o.text ?? "") }));
           }

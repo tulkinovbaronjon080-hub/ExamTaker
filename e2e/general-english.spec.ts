@@ -51,6 +51,11 @@ test("General English: import → take → mark → result → export", async ({
   await expect(visible(page, "[role=status]")).not.toContainText("Reading the file…");
   await expect(visible(page, "#title")).toHaveValue("Final Exam — General English");
   await expect(visible(page, "summary").filter({ hasText: "Answer key" })).toContainText("20 / 20");
+  // A course test's True/False questions have no NOT GIVEN (that is IELTS only).
+  await visible(page, "summary").filter({ hasText: "Questions and texts" }).click();
+  await page.getByRole("tab", { name: "Reading" }).click();
+  const types = page.getByRole("tabpanel").getByLabel("Question type").first();
+  await expect(types.locator("option[value=tfng]")).toHaveText("True / False");
   // A time for each section, so every section has its own start screen.
   await visible(page, "label").filter({ hasText: "A separate time for each section" }).click();
   // No photo step: the test browser has no camera.
@@ -113,6 +118,7 @@ test("General English: import → take → mark → result → export", async ({
   expect((await download).suggestedFilename()).toMatch(/^results-all-tests-\d{4}-\d{2}-\d{2}\.xlsx$/);
 
   /* One-day Excel: today's submissions, named after the day. */
+  await visible(page, "summary").filter({ hasText: "Results for one day" }).click();
   const dayDownload = page.waitForEvent("download");
   await visible(page, "button").filter({ hasText: "Download Excel" }).click();
   const dayFile = await dayDownload;
@@ -176,9 +182,10 @@ test("students added from a list sign in with their student ID", async ({ page }
   await page.waitForURL("**/account/password");
 
   // One password for the whole list, kept as it is: straight to the student page, no way to change it.
+  // A password students keep needs 8 characters (a first password they replace needs 6).
   await login(page, "teacher");
   await openUserForms(page);
-  await visible(page, "#bulk-password").fill("123456");
+  await visible(page, "#bulk-password").fill("12345678");
   await page.getByRole("checkbox", { name: "Students must choose their own password" }).uncheck();
   await visible(page, "textarea[name=list]").fill("U2210400\tToshmatov Ali");
   await visible(page, "button").filter({ hasText: "Add students" }).click();
@@ -186,7 +193,7 @@ test("students added from a list sign in with their student ID", async ({ page }
   await page.context().clearCookies();
   await page.goto("/login");
   await page.fill("#login", "U2210400");
-  await page.fill("#password", "123456");
+  await page.fill("#password", "12345678");
   await page.click("button[type=submit]");
   await page.waitForURL("**/student");
   await page.goto("/account/password");
@@ -210,6 +217,8 @@ test("exam rules: group, access code, one attempt, one computer, live view", asy
   await visible(page, "#accessCode").fill("room42");
   await visible(page, "#groups").fill("G1");
   await visible(page, 'input[name="shuffleOptions"]').check();
+  // No photo step: the test browser has no camera.
+  await visible(page, 'input[name="requirePhoto"]').uncheck();
   await visible(page, 'input[name="published"]').check();
   await visible(page, "button").filter({ hasText: "Create test" }).click();
   await page.waitForURL(/\/admin\/tests\/\d+$/);
@@ -254,8 +263,16 @@ test("exam rules: group, access code, one attempt, one computer, live view", asy
   /* Leaving the exam page while the clock runs is counted. */
   await second.goto(`/exam/${attemptId}`);
   await startSection(second, "Listening");
-  await second.evaluate(() => window.dispatchEvent(new Event("blur")));
-  await expect(second.getByRole("alert").filter({ hasText: "You left the exam page once" })).toBeVisible();
+  // Another tab hides the page, which counts at once (a lost focus counts only after 2 seconds away).
+  await second.evaluate(() => {
+    const show = (state: string) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    show("hidden");
+    show("visible");
+  });
+  await expect(second.getByRole("status").filter({ hasText: "You left the exam page once" })).toBeVisible();
 
   /* The teacher sees it live. */
   await login(page, "teacher");
@@ -266,12 +283,13 @@ test("exam rules: group, access code, one attempt, one computer, live view", asy
   await expect(liveRow.locator("td").nth(5)).toHaveText("1");
 
   /* The student finishes every section; the test can't be started again. */
-  // The sample test: Listening (running now), Reading, Writing.
-  await finishSection(second);
+  // The sample test: Listening (running now), Reading, Writing, on one clock (the default for a new test): the
+  // student moves on without a new start screen and submits at the end.
   for (const name of ["Reading", "Writing"]) {
-    await startSection(second, name);
-    await finishSection(second);
+    await visible(second, "header button").filter({ hasText: "Next section" }).click();
+    await expect(visible(second, "header").first()).toContainText(`${name} ·`);
   }
+  await finishSection(second);
   await second.waitForURL("**/student/results/**");
   await second.goto("/student");
   // Used up: the test is gone from the student's list (the result stays under My results).
@@ -282,22 +300,22 @@ test("exam rules: group, access code, one attempt, one computer, live view", asy
   await page.goto(`/admin/stats?test=${testId}`);
   await expect(visible(page, "h2").filter({ hasText: "Scores (1 students)" })).toBeVisible();
   await page.goto(`/admin/attempts/${attemptId}`);
-  await expect(visible(page, "main").first()).toContainText("left the exam page 1 time");
+  await expect(visible(page, "main").first()).toContainText("left the exam page once");
   await visible(page, "button").filter({ hasText: "Allow another attempt" }).click();
   await expect(visible(page, "button").filter({ hasText: "Take back extra attempt" })).toBeVisible();
   await second.reload();
   await expect(visible(second, "article").filter({ hasText: "Rules test" }).getByRole("button", { name: "Start" })).toBeEnabled();
   await other.close();
 
-  /* Five wrong passwords lock the login for a while. */
+  /* Ten wrong passwords lock the login for a while. */
   await page.context().clearCookies();
   await page.goto("/login");
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 10; i++) {
     await page.fill("#login", "nobody@uni.uz");
     await page.fill("#password", `wrong-${i}`);
     // Wait for each answer: the form is cleared when it arrives.
     await Promise.all([page.waitForResponse((r) => r.request().method() === "POST"), page.click("button[type=submit]")]);
-    await expect(page.locator("form [role=alert]")).toContainText(i < 4 ? "incorrect" : "Too many wrong passwords", { ignoreCase: true });
+    await expect(page.locator("form [role=alert]")).toContainText(i < 9 ? "incorrect" : "Too many wrong passwords", { ignoreCase: true });
   }
 });
 
@@ -320,7 +338,8 @@ test("teachers edit texts and questions without JSON", async ({ page }) => {
   const add = panel.getByRole("button", { name: "+ Add question group" }).first();
   await add.locator("xpath=preceding-sibling::select").selectOption("gap");
   await add.click();
-  const status = page.locator("[aria-live=polite]");
+  // The check under the editor (the save bar has a short live status of its own).
+  const status = page.locator("div[aria-live=polite]");
   await expect(status).toContainText("Reading › Text 1");
   await expect(status).toContainText("is empty");
 
@@ -328,7 +347,7 @@ test("teachers edit texts and questions without JSON", async ({ page }) => {
   const answer = panel.getByPlaceholder("answer (several accepted: a / b)").last();
   await answer.fill("1610 / the 17th century");
   await answer.press("Enter");
-  await expect(status).toContainText("✓ Valid");
+  await expect(status).toContainText("Valid —");
 
   await visible(page, "button").filter({ hasText: "Create test" }).click();
   await page.waitForURL(/\/admin\/tests\/\d+$/);

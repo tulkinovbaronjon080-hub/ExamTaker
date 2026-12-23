@@ -14,6 +14,9 @@ const CRITERIA: (keyof CriteriaScores)[] = ["ta", "cc", "lr", "gra"];
 /** Interface texts: messages.grade plus the shared "Saving…". */
 type Texts = Messages["grade"] & { saving: string };
 
+/** The save action's state, action and pending flag (from useActionState). */
+type Form = [GradeState, (data: FormData) => void, boolean];
+
 type Partial4 = Partial<Record<keyof CriteriaScores, number>>;
 const complete = (s: Partial4): s is CriteriaScores => CRITERIA.every((k) => s[k] != null);
 
@@ -25,9 +28,12 @@ export function GradeForm({
   speakingBand,
   rubric,
   waiting,
+  version,
   t,
 }: {
   attemptId: number;
+  /** Changes when the saved marks change (a teacher saved, AI marks arrived): the fields start again from them. */
+  version: number | string;
   /** Other submissions waiting for grading (for "Save and grade next"). */
   waiting: number;
   writingTasks: number;
@@ -39,9 +45,15 @@ export function GradeForm({
   rubric?: { name: string; max: number }[];
   t: Texts;
 }) {
-  if (rubric) return <PointsGradeForm attemptId={attemptId} rubric={rubric} feedback={feedback} waiting={waiting} t={t} />;
+  // Saving lives out here, outside the form that is rebuilt for each version, so "Marks saved" stays after a save.
+  const form = useActionState<GradeState, FormData>(gradeAttempt, {});
+  if (rubric) {
+    return <PointsGradeForm key={version} form={form} attemptId={attemptId} rubric={rubric} feedback={feedback} waiting={waiting} t={t} />;
+  }
   return (
     <BandGradeForm
+      key={version}
+      form={form}
       attemptId={attemptId}
       waiting={waiting}
       writingTasks={writingTasks}
@@ -55,19 +67,21 @@ export function GradeForm({
 
 /** General English writing: one score per criterion, e.g. Task Achievement 4 / 5. */
 function PointsGradeForm({
+  form,
   attemptId,
   rubric,
   feedback,
   waiting,
   t,
 }: {
+  form: Form;
   attemptId: number;
   waiting: number;
   rubric: { name: string; max: number }[];
   feedback: AttemptFeedback;
   t: Texts;
 }) {
-  const [state, action, pending] = useActionState<GradeState, FormData>(gradeAttempt, {});
+  const [state, action, pending] = form;
   const [scores, setScores] = useState<(number | undefined)[]>(() => rubric.map((_, i) => feedback.writingRubric?.[i]));
   const [comment, setComment] = useState(feedback.writingComment ?? "");
   const done = scores.every((s) => s != null);
@@ -144,6 +158,7 @@ function PointsGradeForm({
 }
 
 function BandGradeForm({
+  form,
   attemptId,
   waiting,
   writingTasks,
@@ -152,6 +167,7 @@ function BandGradeForm({
   speakingBand,
   t,
 }: {
+  form: Form;
   attemptId: number;
   waiting: number;
   writingTasks: number;
@@ -160,7 +176,7 @@ function BandGradeForm({
   speakingBand: number | null;
   t: Texts;
 }) {
-  const [state, action, pending] = useActionState<GradeState, FormData>(gradeAttempt, {});
+  const [state, action, pending] = form;
   const [t1, setT1] = useState<Partial4>(feedback.task1 ?? {});
   const [t2, setT2] = useState<Partial4>(feedback.task2 ?? {});
   const [speaking, setSpeaking] = useState(speakingBand?.toString() ?? "");
